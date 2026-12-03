@@ -105,6 +105,13 @@ renders it.
 - **`figures/`**: each module builds a matplotlib figure and wraps it in an
   `aastex.Figure`/`FigureStar` with a caption.
 - **`tables/`**: factories returning `aastex.Table` objects.
+- **`correction/`**: the table of the leak for `aiapy`, one row per epoch
+  between eclipses in the layout of the AIA degradation table, made from the
+  eclipse fits and the thick-filter measurement. `python -m
+  aia_94_leak_paper.correction write --output DIR` writes it (ECSV, with
+  units), and it is published as the asset of the release
+  `leak-table-v{version}`. When its numbers change, raise `version`; never
+  replace a published asset.
 - **`_variables.py`**: `aastex.Variable` LaTeX macros for every numeric value
   cited in the prose.
 - **`_acronyms.py`**: `aastex.Acronym` definitions; prose uses `\ACRONYM` macros,
