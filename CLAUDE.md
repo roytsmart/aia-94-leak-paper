@@ -67,8 +67,10 @@ Roy T. Smart is the corresponding author, then Charles C. Kankelborg.
   with the band and one without, averaged per region, and the run through
   the thin filter after them, reduced the same way as `noise`),
   `entrance` (one image a month without a focal-plane filter, binned
-  16 x 16), and `dems` (the six coronal channels at noon, binned to 4.8
-  arcsec, with the 94 Å flat field) is built from JSOC by `python -m aia_94_leak_paper.<name> build` (needs
+  16 x 16), `dems` (the six coronal channels at noon, binned to 4.8
+  arcsec, with the 94 Å flat field), and `flats` (which 94 Å flat field level 1
+  names when, through each focal-plane filter, with its value at disk center;
+  a single ECSV file, so no `pack`) is built from JSOC by `python -m aia_94_leak_paper.<name> build` (needs
   `.[data]`), bundled by `... pack`, and published as an asset of the release
   named by `<name>.version`; the article reads them through `<name>.load`,
   which downloads the asset once and checks its SHA-256. A change to what a
@@ -105,13 +107,15 @@ renders it.
 - **`figures/`**: each module builds a matplotlib figure and wraps it in an
   `aastex.Figure`/`FigureStar` with a caption.
 - **`tables/`**: factories returning `aastex.Table` objects.
-- **`correction/`**: the table of the leak for `aiapy`, one row per epoch
-  between eclipses in the layout of the AIA degradation table, made from the
-  eclipse fits and the thick-filter measurement. `python -m
-  aia_94_leak_paper.correction write --output DIR` writes it (ECSV, with
-  units), and it is published as the asset of the release
-  `leak-table-v{version}`. When its numbers change, raise `version`; never
-  replace a published asset.
+- **`correction/`**: the table of the leak for `aiapy`, in the layout of the
+  AIA degradation table, with rows ending at each eclipse and at each change
+  of the flat field (`flats`), made from the eclipse fits and the
+  thick-filter measurement. `python -m aia_94_leak_paper.correction write
+  --output DIR` writes it (ECSV, with units), and it is published as the
+  asset of the release `leak-table-v{version}`, which `correction.url` and
+  `correction.sha256` pin and a test compares number by number with
+  `correction.table()`. When its numbers change, raise `version` and publish
+  a new release; never replace a published asset.
 - **`_variables.py`**: `aastex.Variable` LaTeX macros for every numeric value
   cited in the prose.
 - **`_acronyms.py`**: `aastex.Acronym` definitions; prose uses `\ACRONYM` macros,

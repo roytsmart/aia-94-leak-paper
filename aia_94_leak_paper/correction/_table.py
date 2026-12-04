@@ -3,11 +3,11 @@ A table of the leak for correcting images, made from the fits to the eclipses.
 
 The table follows the layout of the degradation table of AIA
 (``aia_V10_20201119_190000_response_table.txt`` in SolarSoft), so that the
-leak can be looked up as the degradation is: one row per epoch between
-eclipses, keyed by the channel and its focal-plane filter (``WAVE_STR``)
-and the version of the table (``VER_NUM``), valid from ``T_START`` to
-``T_STOP``. At a time :math:`t` within an epoch, the leak in level 1 at a
-distance :math:`r` from disk center, in solar radii, is
+leak can be looked up as the degradation is: rows keyed by the channel and
+its focal-plane filter (``WAVE_STR``) and the version of the table
+(``VER_NUM``), each valid from ``T_START`` to ``T_STOP``. At a time
+:math:`t` within a row, the leak in level 1 at a distance :math:`r` from
+disk center, in solar radii, is
 
 .. math::
 
@@ -15,15 +15,29 @@ distance :math:`r` from disk center, in solar radii, is
         \\left[(1 - \\eta) D(r) + \\eta\\, (D * G)(r)\\right],
 
 where :math:`D(r) = 1 - u (1 - \\mu)` within the disk and zero beyond it,
-and :math:`G` is a Gaussian of standard deviation :math:`\\sigma`: the
-limb-darkened disk of :func:`aia_94_leak_paper.eclipses.seen` seen through
-the point spread function of :func:`aia_94_leak_paper.eclipses.psf`, in
-level 1. The columns ``LEAK``, ``LEAK_P1``, ``LIMB``, ``PSF_ETA``, and
-``PSF_SIG`` are :math:`A`, :math:`p_1`, :math:`u`, :math:`\\eta`, and
-:math:`\\sigma`, and ``LEAK_ERR`` is the uncertainty of :math:`A`.
+and :math:`G` is a Gaussian of unit integral and standard deviation
+:math:`\\sigma`: the limb-darkened disk of
+:func:`aia_94_leak_paper.eclipses.seen` seen through the point spread
+function of :func:`aia_94_leak_paper.eclipses.psf`. The columns ``LEAK``,
+``LEAK_P1``, ``LIMB``, ``PSF_ETA``, and ``PSF_SIG`` are :math:`A`,
+:math:`p_1`, :math:`u`, :math:`\\eta`, and :math:`\\sigma`, ``LEAK_ERR`` is
+the uncertainty of :math:`A`, and ``FLAT_REC`` is the flat field level 1 is
+divided by within the row.
+
+The leak reaches the detector as the EUV does, so in level 1 it is divided
+by the flat field, which steps whenever level 1 takes up a new one
+(:func:`aia_94_leak_paper.flats.load`). So the leak in level 1 at each
+eclipse is multiplied by the flat field of the thin filter at disk center
+(:func:`aia_94_leak_paper.flats.load`, on the same pixels for every flat
+field), which gives a leak that grows smoothly, as the leak does in the
+units of the detector; it is interpolated between eclipses, and divided by
+the flat field of the time and filter. The rows end both at the eclipses
+and wherever level 1 changes its flat field.
 """
 
+import hashlib
 import pathlib
+import urllib.request
 
 import astropy.table
 import astropy.time
@@ -37,10 +51,14 @@ __all__ = [
     "extension",
     "filename",
     "leak",
+    "published",
     "read",
+    "sha256",
     "start",
     "table",
+    "url",
     "version",
+    "wave_strs",
     "write",
 ]
 
@@ -53,22 +71,33 @@ and published as a release of this repository named ``leak-table-v{version}``.
 filename: str = f"aia_V{version}_leak_table.ecsv"
 """The name of the file :func:`write` writes."""
 
+url: str = (
+    "https://github.com/roytsmart/aia-94-leak-paper/releases/download/"
+    f"leak-table-v{version}/{filename}"
+)
+"""Where the table of this version is published."""
+
+sha256: str = "1bdaa229650fb552007e81c6082f04e74f0dceb8842bd9933873df1cae65094f"
+"""The SHA-256 digest of the published table, checked after every download."""
+
 start: astropy.time.Time = astropy.time.Time(
     "2010-03-24T00:00:00.000", scale="utc", precision=3
 )
-"""Where the first epoch starts, as in the degradation table of AIA."""
+"""Where the first row starts, as in the degradation table of AIA."""
 
 extension: u.Quantity = 365.25 * u.day
 """
-How long after the last eclipse its epoch lasts, a year, so that the table
-still covers new images if an eclipse season is missed.
+How long after the last eclipse the table lasts, a year, so that it still
+covers new images if an eclipse season is missed.
 """
+
+wave_strs: tuple[str, ...] = ("94_THIN", "94_THICK")
+"""The channel and focal-plane filters the table has rows for."""
 
 _digits = 6
 """
-The significant digits the numbers of the table are rounded to, so that
-differences between machines in the last digits of the fits do not change
-the file.
+The significant digits the numbers of the table are rounded to, so that the
+last digits of the fits, which can differ between machines, do not show.
 """
 
 _nodes = 64
@@ -78,32 +107,39 @@ _step = 1e-3
 """The spacing of the distances the wing is computed at in :func:`_wing`, in solar radii."""
 
 
-def _epochs_thin() -> astropy.table.QTable:
+def _epochs() -> astropy.table.QTable:
     """
-    The rows of the leak through the thin focal-plane filter: one from
+    The leak at disk center in level 1 times the flat field of the thin
+    focal-plane filter at disk center, which grows smoothly as the leak does
+    in the units of the detector, in the epochs between eclipses: one from
     :data:`start` to the first eclipse, one from each eclipse to the next,
     and one from the last eclipse for :data:`extension`.
 
-    The amplitude of each eclipse is put in level 1 by dividing it by the
-    flat field at disk center, and between eclipses it is interpolated
-    linearly, which meets the next eclipse at the end of each epoch. After
-    the last eclipse it grows along a line which meets the exponential of
-    the eclipses after :data:`extension`, and before the first it is held at
-    that of the first.
+    Between eclipses the leak is interpolated linearly. After the last
+    eclipse it grows along a line which reaches, after :data:`extension`,
+    the leak of the last eclipse grown at the doubling time of the eclipses,
+    and before the first it is held at that of the first.
 
-    Since :data:`aia_94_leak_paper.eclipses.onset` the uncertainty of the
-    amplitude is the scatter of the eclipses about the exponential. Before
-    it, the leak is a faint diffuse glow which lies above the exponential,
-    so the uncertainty also includes how far above it each eclipse lies.
+    Since :data:`aia_94_leak_paper.eclipses.onset` the relative uncertainty
+    is the scatter of the eclipses about the exponential. Before it, the leak
+    is a faint diffuse glow which lies above the exponential, so the
+    uncertainty also includes how far above it each eclipse lies.
     """
     eclipses = aia_94_leak_paper.eclipses
     leaks = eclipses.history()
     growth = eclipses.growth(leaks)
-    psf = eclipses.psf()
+    flats = aia_94_leak_paper.flats.load()
+    flats = flats[flats["WAVE_STR"] == "94_THIN"]
 
-    level_1 = u.Quantity(
-        [leak.amplitude / eclipses.load(leak.date).flat_center for leak in leaks]
-    )
+    detector = []
+    for leak in leaks:
+        eclipse = eclipses.load(leak.date)
+        (flat,) = flats[(flats["T_START"] <= leak.time) & (leak.time < flats["T_STOP"])]
+        if flat["FLAT_REC"] != eclipse.flat_record:
+            raise ValueError(f"{leak.date} has {eclipse.flat_record}, not {flat}")
+        level_1 = leak.amplitude / eclipse.flat_center
+        detector.append(level_1 * flat["CENTER"])
+    detector = u.Quantity(detector).to(u.DN / u.s)
     share = np.array(
         [
             growth.scatter
@@ -116,28 +152,22 @@ def _epochs_thin() -> astropy.table.QTable:
         ]
     )
     limb = np.array([leak.limb_darkening for leak in leaks])
-    times = astropy.time.Time([leak.time for leak in leaks], precision=3)
+    times = astropy.time.Time([leak.time.isot for leak in leaks], precision=3)
 
     span = (times[1:] - times[:-1]).to(u.day)
-    slope = (level_1[1:] / level_1[:-1] - 1) / span
-    slope_last = (2 ** (extension / growth.doubling).to_value(u.one) - 1) / extension
-
-    # to the millisecond, as the file keeps it
+    slope = (detector[1:] - detector[:-1]) / span
+    rate = (2 ** (extension / growth.doubling).to_value(u.one) - 1) / extension
     stop_last = astropy.time.Time((times[-1] + extension).isot, scale="utc")
 
-    n = len(leaks) + 1
     result = astropy.table.QTable()
     result["T_START"] = astropy.time.Time([start, *times], precision=3)
     result["T_STOP"] = astropy.time.Time([*times, stop_last], precision=3)
-    result["VER_NUM"] = np.full(n, version)
-    result["WAVE_STR"] = np.full(n, "94_THIN")
-    result["WAVELNTH"] = np.full(n, 94)
-    result["LEAK"] = u.Quantity([level_1[0], *level_1]).to(u.DN / u.s)
-    result["LEAK_P1"] = u.Quantity([0 / u.day, *slope, slope_last]).to(1 / u.day)
-    result["LEAK_ERR"] = result["LEAK"] * np.concatenate([share[:1], share])
+    result["LEAK"] = u.Quantity([detector[0], *detector])
+    result["SLOPE"] = u.Quantity(
+        [0 * detector.unit / u.day, *slope, detector[-1] * rate]
+    )
+    result["SHARE"] = np.concatenate([share[:1], share])
     result["LIMB"] = np.concatenate([limb[:1], limb])
-    result["PSF_ETA"] = np.full(n, psf.eta)
-    result["PSF_SIG"] = np.full(n, psf.sigma) * u.R_sun
     return result
 
 
@@ -148,35 +178,90 @@ def table() -> astropy.table.QTable:
 
     The leak reaches the focal-plane filter before it is spread by the point
     spread function, so through the thick filter it is that through the thin
-    one times the fraction the thick filter passes,
-    :attr:`aia_94_leak_paper.filters.Attenuation.leak` measured with the
-    eclipses that bracket the day, whose spread among the quadrants of the
-    detector is added to the uncertainty.
+    one, in the units of the detector, times the fraction the thick filter
+    passes, :attr:`aia_94_leak_paper.filters.Attenuation.leak` measured with
+    the eclipses that bracket the day. That fraction is consistent with
+    zero, and no less than zero is used. Its spread among the quadrants of
+    the detector is added to the uncertainty.
     """
-    thin = _epochs_thin()
+    epochs = _epochs()
+    flats = aia_94_leak_paper.flats.load()
+    psf = aia_94_leak_paper.eclipses.psf()
     attenuation = aia_94_leak_paper.filters.attenuation("eclipses")
-    fraction, spread = attenuation.leak, attenuation.leak_spread
-    thick = thin.copy()
-    thick["WAVE_STR"] = np.full(len(thick), "94_THICK")
-    thick["LEAK"] = fraction * thin["LEAK"]
-    thick["LEAK_ERR"] = np.hypot(spread * thin["LEAK"], fraction * thin["LEAK_ERR"])
-    result = astropy.table.vstack([thin, thick])
+    fractions = {
+        "94_THIN": (1.0, 0.0),
+        "94_THICK": (max(attenuation.leak, 0.0), attenuation.leak_spread),
+    }
+    end = epochs["T_STOP"][-1]
+
+    columns = {
+        name: []
+        for name in (
+            "T_START",
+            "WAVE_STR",
+            "FLAT_REC",
+            "LEAK",
+            "LEAK_P1",
+            "LEAK_ERR",
+            "LIMB",
+        )
+    }
+    stops = []
+    for wave_str in wave_strs:
+        fraction, spread = fractions[wave_str]
+        rows = flats[flats["WAVE_STR"] == wave_str]
+        changes = [t.isot for t in rows["T_START"][1:] if start < t < end]
+        boundaries = sorted({*(t.isot for t in epochs["T_START"]), *changes})
+        times = astropy.time.Time(boundaries, scale="utc", precision=3)
+        for i, t0 in enumerate(times):
+            # the epoch between eclipses, and the flat field of level 1
+            k = np.flatnonzero(epochs["T_START"] <= t0)[-1]
+            j = np.flatnonzero(rows["T_START"] <= t0)
+            j = j[-1] if j.size else 0
+            epoch = epochs[k]
+            detector = epoch["LEAK"] + epoch["SLOPE"] * (t0 - epoch["T_START"]).to(
+                u.day
+            )
+            level_1 = detector / rows["CENTER"][j]
+            columns["T_START"].append(t0)
+            stops.append(times[i + 1] if i + 1 < len(times) else end)
+            columns["WAVE_STR"].append(wave_str)
+            columns["FLAT_REC"].append(rows["FLAT_REC"][j])
+            columns["LEAK"].append(fraction * level_1)
+            columns["LEAK_P1"].append((epoch["SLOPE"] / detector).to(1 / u.day))
+            columns["LEAK_ERR"].append(
+                np.hypot(spread, fraction * epoch["SHARE"]) * level_1
+            )
+            columns["LIMB"].append(epoch["LIMB"])
+
+    n = len(stops)
+    result = astropy.table.QTable()
+    result["T_START"] = astropy.time.Time(columns["T_START"], precision=3)
+    result["T_STOP"] = astropy.time.Time(stops, precision=3)
+    result["VER_NUM"] = np.full(n, version)
+    result["WAVE_STR"] = columns["WAVE_STR"]
+    result["WAVELNTH"] = np.full(n, 94)
+    result["FLAT_REC"] = columns["FLAT_REC"]
+    for name in ("LEAK", "LEAK_P1", "LEAK_ERR"):
+        result[name] = _significant(u.Quantity(columns[name]))
+    result["LIMB"] = _significant(np.array(columns["LIMB"]))
+    result["PSF_ETA"] = _significant(np.full(n, psf.eta))
+    result["PSF_SIG"] = _significant(np.full(n, psf.sigma) * u.R_sun)
 
     descriptions = {
-        "T_START": "the start of the epoch",
-        "T_STOP": "the end of the epoch",
+        "T_START": "the start of the row",
+        "T_STOP": "the end of the row",
         "VER_NUM": "the version of the table",
         "WAVE_STR": "the channel and its focal-plane filter",
         "WAVELNTH": "the channel, in angstroms",
+        "FLAT_REC": "the flat field level 1 is divided by within the row",
         "LEAK": "the leak at disk center at T_START, in level 1, before the PSF",
-        "LEAK_P1": "the rate of change of LEAK in the epoch, relative to it",
+        "LEAK_P1": "the rate of change of LEAK in the row, relative to it",
         "LEAK_ERR": "the uncertainty of LEAK",
         "LIMB": "the limb darkening u of 1 - u (1 - mu)",
         "PSF_ETA": "the fraction of the light in the Gaussian wing of the PSF",
         "PSF_SIG": "the standard deviation of the Gaussian wing of the PSF",
     }
-    for name in ("LEAK", "LEAK_P1", "LEAK_ERR", "LIMB", "PSF_ETA", "PSF_SIG"):
-        result[name] = _significant(result[name])
     for name, column in result.columns.items():
         column.info.description = descriptions[name]
     result.meta["reference"] = "https://github.com/roytsmart/aia-94-leak-paper"
@@ -226,11 +311,37 @@ def read(path: pathlib.Path) -> astropy.table.QTable:
     return astropy.table.QTable.read(path, format="ascii.ecsv")
 
 
+def published(directory: None | pathlib.Path = None) -> astropy.table.QTable:
+    """
+    The table of this version as published, downloaded and checked if needed.
+
+    Parameters
+    ----------
+    directory
+        Where the archives are kept,
+        :data:`aia_94_leak_paper.eclipses.directory_default` if :obj:`None`.
+    """
+    if directory is None:
+        directory = aia_94_leak_paper.eclipses.directory_default
+    path = pathlib.Path(directory) / f"leak-table-v{version}" / filename
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_suffix(".part")
+        with urllib.request.urlopen(url, timeout=600) as response:
+            part.write_bytes(response.read())
+        digest = hashlib.sha256(part.read_bytes()).hexdigest()
+        if digest != sha256:
+            part.unlink()
+            raise ValueError(f"{url} has SHA-256 {digest}, not {sha256}")
+        part.replace(path)
+    return read(path)
+
+
 def _wing(r: np.ndarray, limb_darkening: float, sigma: float) -> np.ndarray:
     """
     The limb-darkened disk :math:`D` of unit amplitude convolved with a
     Gaussian of unit integral and standard deviation :math:`\\sigma`, at
-    distances :math:`r` from disk center, in solar radii.
+    distances :math:`r` from disk center, in solar radii, which may be NaN.
 
     The convolution of a disk with a Gaussian is a single integral over the
     radius :math:`\\rho` of the disk,
@@ -256,11 +367,13 @@ def _wing(r: np.ndarray, limb_darkening: float, sigma: float) -> np.ndarray:
     sigma
         The standard deviation of the Gaussian.
     """
+    finite = np.isfinite(r)
+    top = np.max(r[finite]) if np.any(finite) else 0
     x, weight = np.polynomial.legendre.leggauss(_nodes)
     theta = (x + 1) * np.pi / 4
     rho, mu = np.sin(theta), np.cos(theta)
     disk = 1 - limb_darkening * (1 - mu)
-    grid = np.arange(0, np.max(r) + 2 * _step, _step)[..., np.newaxis]
+    grid = np.arange(0, top + 2 * _step, _step)[..., np.newaxis]
     kernel = (
         np.exp(-np.square(grid - rho) / (2 * sigma**2))
         * scipy.special.i0e(grid * rho / sigma**2)
@@ -273,13 +386,13 @@ def _wing(r: np.ndarray, limb_darkening: float, sigma: float) -> np.ndarray:
 def leak(
     table: astropy.table.QTable,
     time: astropy.time.Time,
-    r: np.ndarray,
+    r: float | np.ndarray | u.Quantity,
     wave_str: str = "94_THIN",
     version: None | int = None,
 ) -> u.Quantity:
     """
-    The leak in level 1 at some distances from disk center at a time, from a
-    table of the leak.
+    The leak in level 1 at some distances from disk center at one time, from
+    a table of the leak.
 
     Parameters
     ----------
@@ -287,16 +400,22 @@ def leak(
         A table of the leak, as :func:`table` makes it or :func:`read`
         reads it.
     time
-        The time.
+        The time, a single one.
     r
-        The distances from disk center, in solar radii.
+        The distances from disk center, in solar radii, as numbers or as a
+        quantity; NaN gives NaN.
     wave_str
         The channel and its focal-plane filter, ``WAVE_STR``.
     version
         The version of the table, ``VER_NUM``, the highest in the table if
         :obj:`None`.
     """
+    if not time.isscalar:
+        raise ValueError(f"time must be a single time, not {time.shape} of them")
     rows = table[table["WAVE_STR"] == wave_str]
+    if len(rows) == 0:
+        names = sorted(set(table["WAVE_STR"]))
+        raise ValueError(f"the table has no rows for {wave_str!r}, only {names}")
     if version is None:
         version = int(np.max(rows["VER_NUM"]))
     rows = rows[rows["VER_NUM"] == version]
@@ -310,9 +429,10 @@ def leak(
     amplitude = row["LEAK"] * (
         1 + (row["LEAK_P1"] * (time - row["T_START"]).to(u.day)).to_value(u.one)
     )
-    r = np.asarray(r, dtype=float)
+    r = np.asarray(u.Quantity(r, u.R_sun).to_value(u.R_sun), dtype=float)
     limb, eta = float(row["LIMB"]), float(row["PSF_ETA"])
     sigma = row["PSF_SIG"].to_value(u.R_sun)
     mu = np.sqrt(np.clip(1 - np.square(r), 0, 1))
     disk = np.where(r < 1, 1 - limb * (1 - mu), 0)
+    disk = np.where(np.isfinite(r), disk, np.nan)
     return amplitude * ((1 - eta) * disk + eta * _wing(r, limb, sigma))

@@ -76,6 +76,7 @@ jobs:
             ~/.cache/aia_94_leak_paper/eclipses-v*
             ~/.cache/aia_94_leak_paper/entrance-v*
             ~/.cache/aia_94_leak_paper/filters-v*
+            ~/.cache/aia_94_leak_paper/flats-v*
             ~/.cache/aia_94_leak_paper/noise-v*
           key: archives-${{ hashFiles('aia_94_leak_paper/*/_archive.py') }}
       # The fits of the leak in each eclipse, and the DEMs of each day, take a
