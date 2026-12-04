@@ -119,6 +119,9 @@ class Eclipse:
     bins, with the axes ``y`` and ``x``.
     """
 
+    flat_record: str
+    """The flat field the 94 Å images were divided by, as their ``FLAT_REC`` names it."""
+
     start: astropy.time.Time
     """When the 171 Å disk mean began to fall."""
 
@@ -186,6 +189,7 @@ def load(date: datetime.date, directory: None | pathlib.Path = None) -> Eclipse:
                 )
             elif hdu.name == "FLAT94":
                 flat = na.ScalarArray(np.array(hdu.data, dtype=float), axes=("y", "x"))
+                flat_record = hdu.header["FLAT_REC"]
             else:
                 images[hdu.name] = na.ScalarArray(
                     np.array(hdu.data, dtype=float) * u.DN, axes=("time", "y", "x")
@@ -196,6 +200,7 @@ def load(date: datetime.date, directory: None | pathlib.Path = None) -> Eclipse:
         times=times,
         exposures=exposures,
         flat=flat,
+        flat_record=flat_record,
         start=astropy.time.Time(p["T_START"], scale="utc"),
         gone=astropy.time.Time(p["T_GONE"], scale="utc"),
         binning=binning,
