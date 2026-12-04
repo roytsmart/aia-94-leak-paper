@@ -82,8 +82,16 @@ def noise() -> aastex.FigureStar:
             "shrinkB": 0,
         },
     )
+    # below the arrowhead, right of where the trend line crosses the read
+    # noise, where the panel is empty
     left.text(
-        p / 2, read * 0.85, "$p$", color="tab:red", ha="center", va="top", fontsize=8
+        p + 0.3,
+        read - 0.15,
+        "$p$",
+        color="tab:red",
+        ha="left",
+        va="top",
+        fontsize=8,
     )
     left.set_xlim(0, 20)
     left.set_ylim(0, 16)
