@@ -394,6 +394,7 @@ def leak(
     r: float | np.ndarray | u.Quantity,
     wave_str: str = "94_THIN",
     version: None | int = None,
+    flat_record: None | str = None,
 ) -> u.Quantity:
     """
     The leak in level 1 at some distances from disk center at one time, from
@@ -414,6 +415,11 @@ def leak(
     version
         The version of the table, ``VER_NUM``, the highest in the table if
         :obj:`None`.
+    flat_record
+        The flat field the image was divided by, as its ``FLAT_REC`` names
+        it. If given, a row of another flat field is refused, since its leak
+        is divided by the wrong flat field: level 1 has taken up a flat field
+        the table does not know yet.
     """
     if not time.isscalar:
         raise ValueError(f"time must be a single time, not {time.shape} of them")
@@ -431,6 +437,12 @@ def leak(
             f"hold {wave_str} at {time}, not one"
         )
     row = rows[within][0]
+    if flat_record is not None and row["FLAT_REC"] != flat_record:
+        raise ValueError(
+            f"the image was divided by {flat_record}, but the row of version "
+            f"{version} of the table at {time} by {row['FLAT_REC']}: the table "
+            "needs a new version"
+        )
     amplitude = row["LEAK"] * (
         1 + (row["LEAK_P1"] * (time - row["T_START"]).to(u.day)).to_value(u.one)
     )

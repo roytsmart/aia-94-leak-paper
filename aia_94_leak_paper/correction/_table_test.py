@@ -160,6 +160,17 @@ def test_far() -> None:
     assert result[1] == 0
 
 
+def test_flat_record(table: astropy.table.QTable) -> None:
+    """An image divided by another flat field than the row's is refused."""
+    row = table[table["WAVE_STR"] == "94_THIN"][-1]
+    time, r = row["T_START"], np.array([0.0, 0.5])
+    expected = correction.leak(table, time, r)
+    result = correction.leak(table, time, r, flat_record=row["FLAT_REC"])
+    assert np.all(result == expected)
+    with pytest.raises(ValueError, match="needs a new version"):
+        correction.leak(table, time, r, flat_record="aia.flatfield[:#1]")
+
+
 def test_errors(table: astropy.table.QTable) -> None:
     """Times outside the table, several times, and unknown filters are refused."""
     r = np.zeros(1)
