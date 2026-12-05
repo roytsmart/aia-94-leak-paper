@@ -1,6 +1,7 @@
 import datetime
 
 import astropy.table
+import astropy.time
 import numpy as np
 import pytest
 
@@ -26,6 +27,17 @@ def test_contiguous(history: astropy.table.QTable, wave_str: str) -> None:
     assert np.all((0.8 < rows["CENTER"]) & (rows["CENTER"] < 1.2))
 
 
+def test_between_hourly_images(history: astropy.table.QTable) -> None:
+    """
+    A change is found among the images that lie between two hourly ones: on
+    the evening of 2022-02-03 the only image an hour is at 18:00, though
+    images until 23:59:48 still name the old flat field.
+    """
+    rows = history[history["WAVE_STR"] == "94_THIN"]
+    (row,) = rows[rows["FLAT_REC"] == "aia.flatfield[:#668]"]
+    assert row["T_START"] == astropy.time.Time("2022-02-03T23:59:54.570")
+
+
 @pytest.mark.parametrize("date", eclipses.dates, ids=str)
 def test_eclipses(history: astropy.table.QTable, date: datetime.date) -> None:
     """
@@ -34,7 +46,7 @@ def test_eclipses(history: astropy.table.QTable, date: datetime.date) -> None:
     it with one disk for the whole mission, and the pointing has moved the
     disk by some tens of pixels since.
     """
-    eclipse = eclipses.load(date)
+    eclipse = eclipses.load(date, images=False)
     time = eclipses.fit(date).time
     rows = history[history["WAVE_STR"] == "94_THIN"]
     (row,) = rows[(rows["T_START"] <= time) & (time < rows["T_STOP"])]

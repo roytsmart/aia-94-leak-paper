@@ -6,14 +6,13 @@ as an asset of a release of this repository, so that the article needs
 neither JSOC nor the flat fields.
 """
 
-import hashlib
 import pathlib
-import urllib.request
 
 import astropy.table
 
 import aia_94_leak_paper
 
+from .. import _releases
 from ._build import filename
 
 __all__ = [
@@ -24,7 +23,7 @@ __all__ = [
     "version",
 ]
 
-version: str = "flats-v1"
+version: str = "flats-v2"
 """The release of this repository the history is an asset of."""
 
 url: str = (
@@ -33,7 +32,7 @@ url: str = (
 )
 """Where the history is published."""
 
-sha256: str = "21470b2134f5aa1c2904def0355760a46510dec95fdee13db15713a0b33e383d"
+sha256: str = "2ac5750fc73578ac6bff6647e4ef84401709b4deca074722f018ee6d71cf1a50"
 """The SHA-256 digest of the history, checked after every download."""
 
 
@@ -49,19 +48,7 @@ def path(directory: None | pathlib.Path = None) -> pathlib.Path:
     """
     if directory is None:
         directory = aia_94_leak_paper.eclipses.directory_default
-    result = pathlib.Path(directory) / version / filename
-    if result.exists():
-        return result
-    result.parent.mkdir(parents=True, exist_ok=True)
-    part = result.with_suffix(".part")
-    with urllib.request.urlopen(url, timeout=600) as response:
-        part.write_bytes(response.read())
-    digest = hashlib.sha256(part.read_bytes()).hexdigest()
-    if digest != sha256:
-        part.unlink()
-        raise ValueError(f"{url} has SHA-256 {digest}, not {sha256}")
-    part.replace(result)
-    return result
+    return _releases.download(url, sha256, pathlib.Path(directory) / version / filename)
 
 
 def load(directory: None | pathlib.Path = None) -> astropy.table.QTable:

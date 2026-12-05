@@ -21,6 +21,7 @@ from astropy.io import fits
 from .. import _jsoc
 
 __all__ = [
+    "binned",
     "binning",
     "build",
     "channels",
@@ -32,6 +33,21 @@ binning: int = 16
 
 channels: tuple[int, ...] = (94, 171)
 """The wavelengths of the channels in the archive, in angstroms."""
+
+
+def binned(image: np.ndarray) -> np.ndarray:
+    """
+    An image averaged over square bins of :data:`binning` pixels on a side.
+
+    Parameters
+    ----------
+    image
+        The image, with the axes ``y`` and ``x``.
+    """
+    ny, nx = image.shape
+    return image.reshape(ny // binning, binning, nx // binning, binning).mean(
+        axis=(1, 3)
+    )
 
 
 def ingress(date: datetime.date) -> tuple[np.datetime64, np.datetime64]:
@@ -125,8 +141,7 @@ def build(
                     flat_records.add(h["FLAT_REC"])
                 if header is None:
                     header = h
-                n = 4096 // binning
-                images.append(image.reshape(n, binning, n, binning).mean(axis=(1, 3)))
+                images.append(binned(image))
                 rows.append(
                     (
                         h["T_OBS"],
@@ -167,10 +182,8 @@ def build(
     if len(flat_records) != 1:
         raise ValueError(f"the 94 frames of {date} have flat fields {flat_records}")
     (flat_record,) = flat_records
-    n = 4096 // binning
-    flat = _jsoc.flat(flat_record, flats)
     hdu = fits.CompImageHDU(
-        flat.reshape(n, binning, n, binning).mean(axis=(1, 3)),
+        binned(_jsoc.flat(flat_record, flats)),
         name="FLAT94",
         compression_type="GZIP_2",
         quantize_level=0.0,

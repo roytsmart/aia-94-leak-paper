@@ -35,9 +35,7 @@ the flat field of the time and filter. The rows end both at the eclipses
 and wherever level 1 changes its flat field.
 """
 
-import hashlib
 import pathlib
-import urllib.request
 
 import astropy.table
 import astropy.time
@@ -46,6 +44,8 @@ import numpy as np
 import scipy.special
 
 import aia_94_leak_paper
+
+from .. import _releases
 
 __all__ = [
     "extension",
@@ -62,7 +62,7 @@ __all__ = [
     "write",
 ]
 
-version: int = 1
+version: int = 2
 """
 The version of the table, ``VER_NUM``, raised whenever its numbers change,
 and published as a release of this repository named ``leak-table-v{version}``.
@@ -77,7 +77,7 @@ url: str = (
 )
 """Where the table of this version is published."""
 
-sha256: str = "1bdaa229650fb552007e81c6082f04e74f0dceb8842bd9933873df1cae65094f"
+sha256: str = "36a70188f5b4a5dda6fa067e770571c64ee44b52f11ba503a96a5ad42cf486d0"
 """The SHA-256 digest of the published table, checked after every download."""
 
 start: astropy.time.Time = astropy.time.Time(
@@ -106,6 +106,13 @@ _nodes = 64
 _step = 1e-3
 """The spacing of the distances the wing is computed at in :func:`_wing`, in solar radii."""
 
+_reach = 10
+"""
+How many standard deviations of the Gaussian beyond the limb :func:`_wing`
+computes the wing to; beyond, it is less than :math:`e^{-50}` of its value
+at the limb, and taken as zero.
+"""
+
 
 def _epochs() -> astropy.table.QTable:
     """
@@ -133,8 +140,15 @@ def _epochs() -> astropy.table.QTable:
 
     detector = []
     for leak in leaks:
-        eclipse = eclipses.load(leak.date)
-        (flat,) = flats[(flats["T_START"] <= leak.time) & (leak.time < flats["T_STOP"])]
+        eclipse = eclipses.load(leak.date, images=False)
+        rows = flats[(flats["T_START"] <= leak.time) & (leak.time < flats["T_STOP"])]
+        if len(rows) != 1:
+            raise ValueError(
+                f"{len(rows)} periods of {aia_94_leak_paper.flats.version}, which "
+                f"ends {flats['T_STOP'][-1].isot}, hold the eclipse of {leak.date}, "
+                "not one: build a new history of the flat fields"
+            )
+        (flat,) = rows
         if flat["FLAT_REC"] != eclipse.flat_record:
             raise ValueError(f"{leak.date} has {eclipse.flat_record}, not {flat}")
         level_1 = leak.amplitude / eclipse.flat_center
@@ -324,17 +338,7 @@ def published(directory: None | pathlib.Path = None) -> astropy.table.QTable:
     if directory is None:
         directory = aia_94_leak_paper.eclipses.directory_default
     path = pathlib.Path(directory) / f"leak-table-v{version}" / filename
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        part = path.with_suffix(".part")
-        with urllib.request.urlopen(url, timeout=600) as response:
-            part.write_bytes(response.read())
-        digest = hashlib.sha256(part.read_bytes()).hexdigest()
-        if digest != sha256:
-            part.unlink()
-            raise ValueError(f"{url} has SHA-256 {digest}, not {sha256}")
-        part.replace(path)
-    return read(path)
+    return read(_releases.download(url, sha256, path))
 
 
 def _wing(r: np.ndarray, limb_darkening: float, sigma: float) -> np.ndarray:
@@ -356,7 +360,8 @@ def _wing(r: np.ndarray, limb_darkening: float, sigma: float) -> np.ndarray:
     function of order zero. It is computed with :math:`\\rho = \\sin\\theta`,
     which makes the integrand smooth at the limb, by Gauss-Legendre
     quadrature, on distances :data:`_step` apart that the wing, which is
-    broad, is interpolated between.
+    broad, is interpolated between, out to :data:`_reach` standard
+    deviations beyond the limb, where it is taken as zero.
 
     Parameters
     ----------
@@ -368,7 +373,7 @@ def _wing(r: np.ndarray, limb_darkening: float, sigma: float) -> np.ndarray:
         The standard deviation of the Gaussian.
     """
     finite = np.isfinite(r)
-    top = np.max(r[finite]) if np.any(finite) else 0
+    top = min(np.max(r[finite]) if np.any(finite) else 0, 1 + _reach * sigma)
     x, weight = np.polynomial.legendre.leggauss(_nodes)
     theta = (x + 1) * np.pi / 4
     rho, mu = np.sin(theta), np.cos(theta)
@@ -380,7 +385,7 @@ def _wing(r: np.ndarray, limb_darkening: float, sigma: float) -> np.ndarray:
         / sigma**2
     )
     wing = np.sum(weight * np.pi / 4 * disk * kernel * rho * mu, axis=-1)
-    return np.interp(r, grid[..., 0], wing)
+    return np.interp(r, grid[..., 0], wing, right=0)
 
 
 def leak(
@@ -389,6 +394,7 @@ def leak(
     r: float | np.ndarray | u.Quantity,
     wave_str: str = "94_THIN",
     version: None | int = None,
+    flat_record: None | str = None,
 ) -> u.Quantity:
     """
     The leak in level 1 at some distances from disk center at one time, from
@@ -409,6 +415,11 @@ def leak(
     version
         The version of the table, ``VER_NUM``, the highest in the table if
         :obj:`None`.
+    flat_record
+        The flat field the image was divided by, as its ``FLAT_REC`` names
+        it. If given, a row of another flat field is refused, since its leak
+        is divided by the wrong flat field: level 1 has taken up a flat field
+        the table does not know yet.
     """
     if not time.isscalar:
         raise ValueError(f"time must be a single time, not {time.shape} of them")
@@ -426,6 +437,12 @@ def leak(
             f"hold {wave_str} at {time}, not one"
         )
     row = rows[within][0]
+    if flat_record is not None and row["FLAT_REC"] != flat_record:
+        raise ValueError(
+            f"the image was divided by {flat_record}, but the row of version "
+            f"{version} of the table at {time} by {row['FLAT_REC']}: the table "
+            "needs a new version"
+        )
     amplitude = row["LEAK"] * (
         1 + (row["LEAK_P1"] * (time - row["T_START"]).to(u.day)).to_value(u.one)
     )

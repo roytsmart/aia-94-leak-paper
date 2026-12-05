@@ -2,8 +2,18 @@
 The leak seen directly, in the ingress of SDO's eclipses by the Earth.
 """
 
-from ._archive import Eclipse, archive, directory_default, load, sha256, url, version
-from ._build import binning, build, channels, ingress
+from ._archive import (
+    Eclipse,
+    archive,
+    at_center,
+    directory_default,
+    disk,
+    load,
+    sha256,
+    url,
+    version,
+)
+from ._build import binned, binning, build, channels, ingress
 from ._dates import dates
 from ._model import (
     PSF,
@@ -26,13 +36,16 @@ __all__ = [
     "Leak",
     "Residuals",
     "archive",
+    "at_center",
     "before_setting",
+    "binned",
     "binning",
     "build",
     "channels",
     "dates",
     "dates_psf",
     "directory_default",
+    "disk",
     "fit",
     "growth",
     "history",
