@@ -50,7 +50,7 @@ def test_seen(table: astropy.table.QTable, date: datetime.date) -> None:
     its value at disk center, though the model computes the wing on images
     averaged down.
     """
-    eclipse = eclipses.load(date)
+    eclipse = eclipses.load(date, images=False)
     time = eclipses.fit(date).time
     rows = table[table["WAVE_STR"] == "94_THIN"]
     (row,) = rows[(rows["T_START"] <= time) & (time < rows["T_STOP"])]
@@ -84,8 +84,10 @@ def test_continuous(table: astropy.table.QTable, wave_str: str) -> None:
     span = (before["T_STOP"] - before["T_START"]).to(u.day)
     reached = before["LEAK"] * (1 + (before["LEAK_P1"] * span).to_value(u.one))
     ratio = [center(a) / center(b) for a, b in zip(before["T_START"], after["T_START"])]
+    # the leak of both rows and the rate of the first are each rounded
+    rounding = 10.0 ** (1 - aia_94_leak_paper.correction._table._digits) / 2
     assert np.allclose(
-        reached * ratio, after["LEAK"], rtol=1e-5, atol=1e-9 * u.DN / u.s
+        reached * ratio, after["LEAK"], rtol=3 * rounding, atol=1e-9 * u.DN / u.s
     )
     changed = before["FLAT_REC"] != after["FLAT_REC"]
     assert np.any(changed)
@@ -144,6 +146,18 @@ def test_nan() -> None:
     assert result[0] == expected[0]
     assert np.isnan(result[1])
     assert np.all(np.isnan(correction.leak(uniform, correction.start, [np.nan])))
+
+
+def test_far() -> None:
+    """
+    Far beyond the limb the leak is zero, and the wing is not computed out
+    to there.
+    """
+    uniform = _uniform(limb_darkening=0.5, eta=0.5)
+    result = correction.leak(uniform, correction.start, np.array([0.5, 1e9]))
+    expected = correction.leak(uniform, correction.start, np.array([0.5]))
+    assert result[0] == expected[0]
+    assert result[1] == 0
 
 
 def test_errors(table: astropy.table.QTable) -> None:

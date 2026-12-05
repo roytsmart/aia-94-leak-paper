@@ -8,10 +8,7 @@ published as an asset of a release of this repository.
 """
 
 import dataclasses
-import hashlib
 import pathlib
-import tarfile
-import urllib.request
 
 import astropy.time
 import astropy.units as u
@@ -21,6 +18,7 @@ from astropy.io import fits
 
 import aia_94_leak_paper
 
+from .. import _releases
 from ..eclipses._archive import directory_default
 
 __all__ = [
@@ -59,28 +57,7 @@ def archive(directory: None | pathlib.Path = None) -> pathlib.Path:
     """
     if directory is None:
         directory = directory_default
-    result = pathlib.Path(directory) / version
-    if result.exists():
-        return result
-    result.parent.mkdir(parents=True, exist_ok=True)
-    tar = result.parent / f"{version}.tar"
-    if not tar.exists():
-        part = tar.with_suffix(".part")
-        with (
-            urllib.request.urlopen(url, timeout=600) as response,
-            open(part, "wb") as f,
-        ):
-            while chunk := response.read(1 << 20):
-                f.write(chunk)
-        part.replace(tar)
-    digest = hashlib.sha256(tar.read_bytes()).hexdigest()
-    if digest != sha256:
-        tar.unlink()
-        raise ValueError(f"{url} has SHA-256 {digest}, not {sha256}")
-    with tarfile.open(tar) as t:
-        t.extractall(result.with_suffix(".part"), filter="data")
-    result.with_suffix(".part").replace(result)
-    return result
+    return _releases.extract(url, sha256, pathlib.Path(directory) / version)
 
 
 frames: tuple[str, ...] = ("clean", "banded")

@@ -6,13 +6,11 @@ published as an asset of a release of this repository, so that building the
 article needs neither JSOC nor the level-1 images.
 """
 
+import collections.abc
 import dataclasses
 import datetime
-import hashlib
 import os
 import pathlib
-import tarfile
-import urllib.request
 
 import astropy.time
 import astropy.units as u
@@ -20,10 +18,14 @@ import named_arrays as na
 import numpy as np
 from astropy.io import fits
 
+from .. import _releases
+
 __all__ = [
     "Eclipse",
     "archive",
+    "at_center",
     "directory_default",
+    "disk",
     "load",
     "sha256",
     "url",
@@ -65,28 +67,63 @@ def archive(directory: None | pathlib.Path = None) -> pathlib.Path:
     """
     if directory is None:
         directory = directory_default
-    result = pathlib.Path(directory) / version
-    if result.exists():
-        return result
-    result.parent.mkdir(parents=True, exist_ok=True)
-    tar = result.parent / f"{version}.tar"
-    if not tar.exists():
-        part = tar.with_suffix(".part")
-        with (
-            urllib.request.urlopen(url, timeout=600) as response,
-            open(part, "wb") as f,
-        ):
-            while chunk := response.read(1 << 20):
-                f.write(chunk)
-        part.replace(tar)
-    digest = hashlib.sha256(tar.read_bytes()).hexdigest()
-    if digest != sha256:
-        tar.unlink()
-        raise ValueError(f"{url} has SHA-256 {digest}, not {sha256}")
-    with tarfile.open(tar) as t:
-        t.extractall(result.with_suffix(".part"), filter="data")
-    result.with_suffix(".part").replace(result)
-    return result
+    return _releases.extract(url, sha256, pathlib.Path(directory) / version)
+
+
+def disk(
+    header: collections.abc.Mapping[str, float], binning: int
+) -> tuple[na.Cartesian2dVectorArray, float]:
+    """
+    The center of the solar disk, in bins from the corner of the first, and
+    its radius, in bins, for images averaged over square bins.
+
+    Parameters
+    ----------
+    header
+        The center of the disk, ``CRPIX1`` and ``CRPIX2``, and its radius,
+        ``R_SUN``, in the pixels of level 1.
+    binning
+        The side of the square bins, in pixels.
+    """
+    center = na.Cartesian2dVectorArray(
+        x=((header["CRPIX1"] - 1) - (binning - 1) / 2) / binning,
+        y=((header["CRPIX2"] - 1) - (binning - 1) / 2) / binning,
+    )
+    return center, header["R_SUN"] / binning
+
+
+def _position(
+    shape: dict[str, int], center: na.Cartesian2dVectorArray, radius: float
+) -> na.Cartesian2dVectorArray:
+    """The center of each bin of an image, in solar radii from the center of the disk."""
+    index = na.Cartesian2dVectorArray(
+        x=na.arange(0, shape["x"], axis="x"),
+        y=na.arange(0, shape["y"], axis="y"),
+    )
+    return (index - center) / radius
+
+
+def at_center(
+    flat: na.ScalarArray, center: na.Cartesian2dVectorArray, radius: float
+) -> float:
+    """
+    The value of a flat field averaged over square bins at disk center, its
+    median within a tenth of a radius of disk center.
+
+    Parameters
+    ----------
+    flat
+        The flat field, with the axes ``y`` and ``x``.
+    center
+        The center of the disk, in bins, as :func:`disk` gives it.
+    radius
+        The radius of the disk, in bins.
+    """
+    position = _position(flat.shape, center, radius)
+    r = np.sqrt(np.square(position.x) + np.square(position.y))
+    axes = ("y", "x")
+    inner = (r < 0.1).ndarray_aligned(axes)
+    return float(np.median(flat.ndarray_aligned(axes)[inner]))
 
 
 @dataclasses.dataclass
@@ -95,7 +132,9 @@ class Eclipse:
     The ingress of one eclipse, averaged over square bins.
 
     Every image has the axes ``time``, ``y``, and ``x``, is level 1, and is
-    not divided by the exposure time.
+    not divided by the exposure time. Read without its images
+    (:func:`load` with ``images=False``), :attr:`images`, :attr:`times`,
+    and :attr:`exposures` are empty.
     """
 
     date: datetime.date
@@ -140,28 +179,22 @@ class Eclipse:
     @property
     def position(self) -> na.Cartesian2dVectorArray:
         """The center of each bin, in solar radii from the center of the disk."""
-        n = self.images["PRE94"].shape["x"]
-        index = na.Cartesian2dVectorArray(
-            x=na.arange(0, n, axis="x"),
-            y=na.arange(0, n, axis="y"),
-        )
-        return (index - self.center) / self.radius
+        return _position(self.flat.shape, self.center, self.radius)
 
     @property
     def flat_center(self) -> float:
         """
-        The flat field at disk center, the median of :attr:`flat` within a
-        tenth of a radius, by which level 1 there is in the units of the
-        detector.
+        The flat field at disk center, :func:`at_center` of :attr:`flat`,
+        by which level 1 there is in the units of the detector.
         """
-        position = self.position
-        r = np.sqrt(np.square(position.x) + np.square(position.y))
-        axes = ("y", "x")
-        inner = (r < 0.1).ndarray_aligned(axes)
-        return float(np.median(self.flat.ndarray_aligned(axes)[inner]))
+        return at_center(self.flat, self.center, self.radius)
 
 
-def load(date: datetime.date, directory: None | pathlib.Path = None) -> Eclipse:
+def load(
+    date: datetime.date,
+    directory: None | pathlib.Path = None,
+    images: bool = True,
+) -> Eclipse:
     """
     Read one day from the archive.
 
@@ -171,13 +204,18 @@ def load(date: datetime.date, directory: None | pathlib.Path = None) -> Eclipse:
         A day of :data:`aia_94_leak_paper.eclipses.dates`.
     directory
         Where the archive is kept, :data:`directory_default` if :obj:`None`.
+    images
+        Whether to read the images, which takes most of the time, or only
+        the flat field and the disk.
     """
     path = archive(directory) / f"aia94_eclipse_{date:%Y%m%d}.fits"
-    images, times, exposures = {}, {}, {}
+    data, times, exposures = {}, {}, {}
     with fits.open(path) as hdul:
         p = hdul[0].header
         binning = p["BINNING"]
         for hdu in hdul[1:]:
+            if hdu.name != "FLAT94" and not images:
+                continue
             if hdu.name.endswith("_FRAMES"):
                 key = hdu.name.removesuffix("_FRAMES")
                 t = [s.strip().rstrip("Z") for s in hdu.data["T_OBS"]]
@@ -191,12 +229,13 @@ def load(date: datetime.date, directory: None | pathlib.Path = None) -> Eclipse:
                 flat = na.ScalarArray(np.array(hdu.data, dtype=float), axes=("y", "x"))
                 flat_record = hdu.header["FLAT_REC"]
             else:
-                images[hdu.name] = na.ScalarArray(
+                data[hdu.name] = na.ScalarArray(
                     np.array(hdu.data, dtype=float) * u.DN, axes=("time", "y", "x")
                 )
+    center, radius = disk(p, binning)
     return Eclipse(
         date=date,
-        images=images,
+        images=data,
         times=times,
         exposures=exposures,
         flat=flat,
@@ -204,9 +243,6 @@ def load(date: datetime.date, directory: None | pathlib.Path = None) -> Eclipse:
         start=astropy.time.Time(p["T_START"], scale="utc"),
         gone=astropy.time.Time(p["T_GONE"], scale="utc"),
         binning=binning,
-        center=na.Cartesian2dVectorArray(
-            x=((p["CRPIX1"] - 1) - (binning - 1) / 2) / binning,
-            y=((p["CRPIX2"] - 1) - (binning - 1) / 2) / binning,
-        ),
-        radius=p["R_SUN"] / binning,
+        center=center,
+        radius=radius,
     )
