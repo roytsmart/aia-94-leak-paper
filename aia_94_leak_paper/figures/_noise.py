@@ -82,8 +82,18 @@ def noise() -> aastex.FigureStar:
             "shrinkB": 0,
         },
     )
-    left.text(
-        p / 2, read * 0.85, "$p$", color="tab:red", ha="center", va="top", fontsize=8
+    # below and to the right of the arrowhead, where the panel is empty: the
+    # trend line runs below the read noise only to the left of p. The offset
+    # is in points, so the gap to the arrowhead does not depend on the limits.
+    left.annotate(
+        "$p$",
+        xy=(p, read),
+        xytext=(2, -2),
+        textcoords="offset points",
+        color="tab:red",
+        ha="left",
+        va="top",
+        fontsize=8,
     )
     left.set_xlim(0, 20)
     left.set_ylim(0, 16)
@@ -95,12 +105,16 @@ def noise() -> aastex.FigureStar:
     # the disk does not hold
     pmap = module.noiseless(run).to_value(u.DN)
     image = np.where(r < 1, pmap, np.nan).ndarray_aligned(("y", "x"))
+    # the positions are the centers of the regions, and the extent is their
+    # outer edges
     position = run.position
     x, y = position.x.ndarray, position.y.ndarray
+    dx = (x[-1] - x[0]) / (x.size - 1)
+    dy = (y[-1] - y[0]) / (y.size - 1)
     im = middle.imshow(
         image,
         origin="lower",
-        extent=[x[0], x[-1], y[0], y[-1]],
+        extent=[x[0] - dx / 2, x[-1] + dx / 2, y[0] - dy / 2, y[-1] + dy / 2],
         cmap="inferno",
         vmin=0,
         vmax=2.5,
@@ -169,7 +183,8 @@ detector.
 Left: the variance of one frame against its signal, near disk center (within half a radius) and off
 the limb (1.05 to 1.3 radii), and the read noise from the corners beyond the field stop.
 Off the limb the variance rises from the read noise; near disk center it reaches the read noise
-only at a signal of $p = \noiselessCenter \pm \noiselessSpread$, which carries no photon noise.
+only at a signal of $p = \noiselessCenter \pm \noiselessSpread$ (the red arrow), which carries no
+photon noise.
 The dotted line is the variance if all of the signal carried photon noise, the slope near disk
 center started from the read noise at zero signal: the points off the limb follow it, and those near
 disk center lie $p$ to its right.
