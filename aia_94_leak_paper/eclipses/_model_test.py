@@ -29,3 +29,17 @@ def test_growth():
     result = eclipses.growth(eclipses.history())
     assert 2 * u.yr < result.doubling < 5 * u.yr
     assert result.scatter < 0.1
+
+
+def test_measure():
+    """An eclipse read from its file is measured as the archive's is fit."""
+    date = eclipses.dates[-1]
+    path = eclipses.archive() / f"aia94_eclipse_{date:%Y%m%d}.fits"
+    result = eclipses.measure(eclipses.read(path), eclipses.psf())
+    assert result == eclipses.fit(date)
+
+
+def test_measure_before_onset():
+    """Before the onset the setting cannot be fit, so no eclipse is measured."""
+    with pytest.raises(ValueError, match="setting"):
+        eclipses.measure(eclipses.load(eclipses.dates[0]), eclipses.psf())

@@ -115,7 +115,17 @@ renders it.
   asset of the release `leak-table-v{version}`, which `correction.url` and
   `correction.sha256` pin and a test compares number by number with
   `correction.table()`. When its numbers change, raise `version` and publish
-  a new release; never replace a published asset.
+  a new release; never replace a published asset. The table keeps what it
+  was made from in its metadata (`state`: each eclipse's leak, the
+  exponential, the PSF, the thick fraction, and `eclipses.revision`), so
+  `python -m aia_94_leak_paper.correction update` (run by the backup-files
+  CI of `aiapy`) can carry a published table on to later eclipse seasons
+  (`eclipses.seasons`, middle day of each) and flat fields (`flats.extend`)
+  without refitting: rows before the earlier table's last eclipse never
+  change, and it writes the next `VER_NUM`, the longer flat history, the new
+  eclipse files, and `report.md`. Raise `eclipses.revision` whenever a model
+  change changes the leak it measures; an update refuses a table of another
+  revision, so a new model means a new table from `write`.
 - **`_variables.py`**: `aastex.Variable` LaTeX macros for every numeric value
   cited in the prose.
 - **`_acronyms.py`**: `aastex.Acronym` definitions; prose uses `\ACRONYM` macros,

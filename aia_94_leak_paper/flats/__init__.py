@@ -5,10 +5,11 @@ in level 1 steps by their ratio wherever the flat field changes.
 """
 
 from ._archive import load, path, sha256, url, version
-from ._build import build, filename, first
+from ._build import build, extend, filename, first
 
 __all__ = [
     "build",
+    "extend",
     "filename",
     "first",
     "load",

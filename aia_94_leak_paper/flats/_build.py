@@ -33,9 +33,7 @@ pointing within a period, which change the flat field at disk center by up
 to a few tenths of a percent, are left out.
 """
 
-import hashlib
 import itertools
-import json
 import pathlib
 
 import astropy.table
@@ -49,6 +47,7 @@ from aia_94_leak_paper import _jsoc
 
 __all__ = [
     "build",
+    "extend",
     "filename",
     "first",
 ]
@@ -96,32 +95,17 @@ def _images(
     if step is not None:
         window += f"@{step}"
     query = f"{_jsoc.series}[{window}][94]{condition}"
-    path = cache / f"{hashlib.sha256(query.encode()).hexdigest()[:20]}.json"
-    if path.exists():
-        rows = json.loads(path.read_text(encoding="utf-8"))["rows"]
-    else:
-        keys = _jsoc.retry(lambda: _jsoc.client().query(query, key=_keys), what=query)
-        rows = [
-            {
-                "T_OBS": str(k.T_OBS),
-                "WAVE_STR": str(k.WAVE_STR),
-                "FLAT_REC": str(k.FLAT_REC),
-                "CRPIX1": float(k.CRPIX1),
-                "CRPIX2": float(k.CRPIX2),
-                "R_SUN": float(k.R_SUN),
-            }
-            for _, k in keys.iterrows()
-        ]
-        # an empty answer may be a lapse of JSOC rather than a gap in the
-        # data, so it is asked again by the next build; an answer is written
-        # beside its file and moved there, so an interrupted build leaves no
-        # partial answer behind
-        if rows:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            part = path.with_name(f"{path.name}.part")
-            answer = json.dumps({"query": query, "rows": rows})
-            part.write_text(answer, encoding="utf-8")
-            part.replace(path)
+    rows = [
+        {
+            "T_OBS": str(k["T_OBS"]),
+            "WAVE_STR": str(k["WAVE_STR"]),
+            "FLAT_REC": str(k["FLAT_REC"]),
+            "CRPIX1": float(k["CRPIX1"]),
+            "CRPIX2": float(k["CRPIX2"]),
+            "R_SUN": float(k["R_SUN"]),
+        }
+        for k in _jsoc.keywords(query, _keys, cache)
+    ]
     rows = [
         row
         for row in rows
@@ -231,7 +215,9 @@ def _reference(periods: list[dict]) -> dict[str, float]:
     }
 
 
-def _periods_thin(cache: pathlib.Path, until: astropy.time.Time) -> list[dict]:
+def _periods_thin(
+    cache: pathlib.Path, until: astropy.time.Time, since: astropy.time.Time = first
+) -> list[dict]:
     """
     The periods of the flat fields of the thin filter, as :func:`_periods`
     gives them.
@@ -242,9 +228,11 @@ def _periods_thin(cache: pathlib.Path, until: astropy.time.Time) -> list[dict]:
         Where the answers of JSOC are kept.
     until
         When to stop looking for level-1 images.
+    since
+        When to start looking for them.
     """
     daily = []
-    start = first
+    start = since
     while start < until:
         seconds = min(365 * 86400, (until - start).to_value(u.s))
         daily += _images(cache, start, seconds, step="1d")
@@ -257,10 +245,12 @@ def _periods_thin(cache: pathlib.Path, until: astropy.time.Time) -> list[dict]:
         for change in _changes(cache, a, b)
     ]
     print(f"{len(changes)} changes of the flat field", flush=True)
-    return _periods(daily, changes)
+    return _periods(daily, changes) if daily else []
 
 
-def _periods_thick(cache: pathlib.Path, until: astropy.time.Time) -> list[dict]:
+def _periods_thick(
+    cache: pathlib.Path, until: astropy.time.Time, since: astropy.time.Time = first
+) -> list[dict]:
     """
     The periods of the flat fields of the thick filter, as :func:`_periods`
     gives them.
@@ -271,9 +261,11 @@ def _periods_thick(cache: pathlib.Path, until: astropy.time.Time) -> list[dict]:
         Where the answers of JSOC are kept.
     until
         When to stop looking for level-1 images.
+    since
+        When to start looking for them.
     """
     frames = []
-    start = first
+    start = since
     while start < until:
         seconds = min(31 * 86400, (until - start).to_value(u.s))
         frames += _images(
@@ -287,7 +279,7 @@ def _periods_thick(cache: pathlib.Path, until: astropy.time.Time) -> list[dict]:
         if a["FLAT_REC"] != b["FLAT_REC"]
     ]
     print(f"{len(changes)} changes of its flat field", flush=True)
-    return _periods(frames, changes)
+    return _periods(frames, changes) if frames else []
 
 
 def _center(flat: np.ndarray, image: dict) -> float:
@@ -331,21 +323,115 @@ def build(
         kept in the metadata of the file, as ``UNTIL``, so that the file can
         be built again.
     """
-    if until is None:
-        until = astropy.time.Time.now()
-    until = astropy.time.Time(until, scale="utc", precision=3)
+    until = _until(until)
     cache = pathlib.Path(output) / "queries"
     periods = {
         "94_THIN": _periods_thin(cache, until),
         "94_THICK": _periods_thick(cache, until),
     }
-    reference = _reference(periods["94_THIN"])
+    table = _table(periods, _reference(periods["94_THIN"]), {}, flats, until)
+    path = pathlib.Path(output) / filename
+    table.write(path, format="ascii.ecsv", overwrite=True)
+    return path
+
+
+def extend(
+    history: astropy.table.QTable,
+    flats: pathlib.Path,
+    cache: pathlib.Path,
+    until: None | astropy.time.Time = None,
+) -> astropy.table.QTable:
+    """
+    A history of the flat fields carried on from an earlier one, as
+    :func:`build` writes it, to a later time.
+
+    The periods before the last of each filter are kept as they are. From
+    the start of the last, level 1 is looked at again as :func:`build` looks
+    at it, so the last period is carried on and any that follow it are
+    found. Their values at disk center are taken with the disk of the
+    earlier history, and a flat field it names keeps its value, so a table
+    of the leak made with the longer history has the rows of that made with
+    the earlier one wherever they overlap.
+
+    Parameters
+    ----------
+    history
+        The earlier history, as :func:`aia_94_leak_paper.flats.load` reads it.
+    flats
+        Where the flat fields are kept.
+    cache
+        Where the answers of JSOC are kept, so that an update can be resumed.
+    until
+        When to stop looking for level-1 images, now if :obj:`None`.
+    """
+    until = _until(until)
+    reference = {name: history.meta[name] for name in ("CRPIX1", "CRPIX2", "R_SUN")}
+    centers = {row["FLAT_REC"]: float(row["CENTER"]) for row in history}
+    periods = {}
+    for wave_str, find in (
+        ("94_THIN", _periods_thin),
+        ("94_THICK", _periods_thick),
+    ):
+        rows = history[history["WAVE_STR"] == wave_str]
+        last = rows[-1]
+        # the records of JSOC are a few seconds from the times the images
+        # were taken, so the first image found may be the last of the period
+        # before, whose end is found again
+        found = find(cache, until, since=last["T_START"])
+        found = [period for period in found if period["stop"] > last["T_START"]]
+        if not found:
+            found = [{"start": last["T_START"], "stop": last["T_STOP"]}]
+            found[0]["record"] = last["FLAT_REC"]
+        if found[0]["record"] != last["FLAT_REC"]:
+            raise ValueError(
+                f"level 1 names {found[0]['record']} at {last['T_START'].isot}, "
+                f"where the history starts {last['FLAT_REC']}"
+            )
+        found[0]["start"] = last["T_START"]
+        earlier = [
+            {"start": r["T_START"], "stop": r["T_STOP"], "record": r["FLAT_REC"]}
+            for r in rows[:-1]
+        ]
+        periods[wave_str] = earlier + found
+    return _table(periods, reference, centers, flats, until)
+
+
+def _until(until: None | astropy.time.Time) -> astropy.time.Time:
+    """When to stop looking for level-1 images, now if :obj:`None`."""
+    if until is None:
+        until = astropy.time.Time.now()
+    return astropy.time.Time(until, scale="utc", precision=3)
+
+
+def _table(
+    periods: dict[str, list[dict]],
+    reference: dict[str, float],
+    centers: dict[str, float],
+    flats: pathlib.Path,
+    until: astropy.time.Time,
+) -> astropy.table.QTable:
+    """
+    The history as a table, from the periods of each filter.
+
+    Parameters
+    ----------
+    periods
+        The periods of each filter, as :func:`_periods` gives them.
+    reference
+        The disk the values at disk center are taken with.
+    centers
+        The values at disk center already known, by record; the others are
+        taken and added.
+    flats
+        Where the flat fields are kept.
+    until
+        When the history stops looking for level-1 images.
+    """
     columns = {
         name: [] for name in ("WAVE_STR", "FLAT_REC", "T_START", "T_STOP", "CENTER")
     }
     # one flat field is held at a time, each a few tens of megabytes, and
     # the records named again in other periods are not read again
-    centers = {}
     for wave_str, periods_filter in periods.items():
         for period in periods_filter:
             record = period["record"]
@@ -360,7 +446,11 @@ def build(
     table = astropy.table.QTable()
     for name, values in columns.items():
         if name in ("T_START", "T_STOP"):
-            table[name] = astropy.time.Time(values, precision=3)
+            # to the millisecond, as the file keeps them, so that the table is
+            # the one read back from it: a table of the leak looks up the
+            # flat field of each of its rows by these times
+            isot = astropy.time.Time(values, precision=3).isot
+            table[name] = astropy.time.Time(isot, scale="utc", precision=3)
         else:
             table[name] = values
     descriptions = {
@@ -374,6 +464,4 @@ def build(
         column.info.description = descriptions[name]
     table.meta.update(reference)
     table.meta["UNTIL"] = until.isot
-    path = pathlib.Path(output) / filename
-    table.write(path, format="ascii.ecsv", overwrite=True)
-    return path
+    return table

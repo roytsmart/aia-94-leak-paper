@@ -35,6 +35,8 @@ the flat field of the time and filter. The rows end both at the eclipses
 and wherever level 1 changes its flat field.
 """
 
+import copy
+import datetime
 import pathlib
 
 import astropy.table
@@ -114,63 +116,157 @@ at the limb, and taken as zero.
 """
 
 
-def _epochs() -> astropy.table.QTable:
+def _state(dates: None | tuple[datetime.date, ...] = None) -> dict:
     """
-    The leak at disk center in level 1 times the flat field of the thin
-    focal-plane filter at disk center, which grows smoothly as the leak does
-    in the units of the detector, in the epochs between eclipses: one from
-    :data:`start` to the first eclipse, one from each eclipse to the next,
-    and one from the last eclipse for :data:`extension`.
+    What the table is made from, as the article measures it: the leak of
+    each eclipse, the exponential the eclipses since
+    :data:`aia_94_leak_paper.eclipses.onset` follow, the point spread
+    function, and what the thick filter passes, with the revision of the
+    model (:data:`aia_94_leak_paper.eclipses.revision`).
 
-    Between eclipses the leak is interpolated linearly. After the last
-    eclipse it grows along a line which reaches, after :data:`extension`,
-    the leak of the last eclipse grown at the doubling time of the eclipses,
-    and before the first it is held at that of the first.
+    It is kept in the metadata of the table, as ``state``, in numbers and
+    strings alone, so that :func:`aia_94_leak_paper.correction.update` can
+    add later eclipses to a table without the eclipses it was made from.
+
+    Parameters
+    ----------
+    dates
+        The eclipses, :data:`aia_94_leak_paper.eclipses.dates` if
+        :obj:`None`.
+    """
+    eclipses = aia_94_leak_paper.eclipses
+    if dates is None:
+        dates = eclipses.dates
+    leaks = [eclipses.fit(date) for date in dates]
+    growth = eclipses.growth(leaks)
+    flats = aia_94_leak_paper.flats.load()
+    psf = eclipses.psf()
+    attenuation = aia_94_leak_paper.filters.attenuation("eclipses")
+    return {
+        "revision": eclipses.revision,
+        "psf": {"eta": float(psf.eta), "sigma": float(psf.sigma)},
+        "growth": _growth_state(growth),
+        "thick": {
+            "fraction": max(float(attenuation.leak), 0.0),
+            "spread": float(attenuation.leak_spread),
+        },
+        "eclipses": [
+            _eclipse_state(leak, eclipses.load(leak.date, images=False), flats, growth)
+            for leak in leaks
+        ],
+    }
+
+
+def _growth_state(growth: "aia_94_leak_paper.eclipses.Growth") -> dict:
+    """An exponential fit to the leak, in numbers alone, for :func:`_state`."""
+    return {
+        "since": int(growth.since),
+        "start": float(growth.start.to_value(u.DN / u.s)),
+        "doubling": float(growth.doubling.to_value(u.yr)),
+        "scatter": float(growth.scatter),
+    }
+
+
+def _growth(state: dict) -> "aia_94_leak_paper.eclipses.Growth":
+    """The exponential fit to the leak of a :func:`_state`."""
+    g = state["growth"]
+    return aia_94_leak_paper.eclipses.Growth(
+        since=g["since"],
+        start=g["start"] * u.DN / u.s,
+        doubling=g["doubling"] * u.yr,
+        scatter=g["scatter"],
+    )
+
+
+def _eclipse_state(
+    leak: "aia_94_leak_paper.eclipses.Leak",
+    eclipse: "aia_94_leak_paper.eclipses.Eclipse",
+    flats: astropy.table.QTable,
+    growth: "aia_94_leak_paper.eclipses.Growth",
+) -> dict:
+    """
+    The leak of one eclipse, in numbers and strings alone, for
+    :func:`_state`.
+
+    ``leak`` is the leak at disk center before the point spread function, in
+    level 1 times the flat field of the thin focal-plane filter at disk
+    center (:func:`aia_94_leak_paper.flats.load`, on the same pixels for
+    every flat field), which grows smoothly as the leak does in the units of
+    the detector, and ``share`` its relative uncertainty.
 
     Since :data:`aia_94_leak_paper.eclipses.onset` the relative uncertainty
     is the scatter of the eclipses about the exponential. Before it, the leak
     is a faint diffuse glow which lies above the exponential, so the
     uncertainty also includes how far above it each eclipse lies.
-    """
-    eclipses = aia_94_leak_paper.eclipses
-    leaks = eclipses.history()
-    growth = eclipses.growth(leaks)
-    flats = aia_94_leak_paper.flats.load()
-    flats = flats[flats["WAVE_STR"] == "94_THIN"]
 
-    detector = []
-    for leak in leaks:
-        eclipse = eclipses.load(leak.date, images=False)
-        rows = flats[(flats["T_START"] <= leak.time) & (leak.time < flats["T_STOP"])]
-        if len(rows) != 1:
-            raise ValueError(
-                f"{len(rows)} periods of {aia_94_leak_paper.flats.version}, which "
-                f"ends {flats['T_STOP'][-1].isot}, hold the eclipse of {leak.date}, "
-                "not one: build a new history of the flat fields"
-            )
-        (flat,) = rows
-        if flat["FLAT_REC"] != eclipse.flat_record:
-            raise ValueError(f"{leak.date} has {eclipse.flat_record}, not {flat}")
-        level_1 = leak.amplitude / eclipse.flat_center
-        detector.append(level_1 * flat["CENTER"])
-    detector = u.Quantity(detector).to(u.DN / u.s)
-    share = np.array(
-        [
-            growth.scatter
-            if leak.date.year >= growth.since
-            else np.hypot(
-                growth.scatter,
-                1 - (growth(leak.time.decimalyear) / leak.center).to_value(u.one),
-            )
-            for leak in leaks
-        ]
+    Parameters
+    ----------
+    leak
+        The leak measured in the eclipse.
+    eclipse
+        The eclipse, for its flat field.
+    flats
+        The history of the flat fields, which must hold the eclipse.
+    growth
+        The exponential fit to the leak.
+    """
+    thin = flats[flats["WAVE_STR"] == "94_THIN"]
+    rows = thin[(thin["T_START"] <= leak.time) & (leak.time < thin["T_STOP"])]
+    if len(rows) != 1:
+        raise ValueError(
+            f"{len(rows)} periods of the history of the flat fields, which ends "
+            f"{thin['T_STOP'][-1].isot}, hold the eclipse of {leak.date}, not "
+            "one: carry the history on (aia_94_leak_paper.flats.extend)"
+        )
+    (flat,) = rows
+    if flat["FLAT_REC"] != eclipse.flat_record:
+        raise ValueError(f"{leak.date} has {eclipse.flat_record}, not {flat}")
+    detector = (leak.amplitude / eclipse.flat_center * flat["CENTER"]).to(u.DN / u.s)
+    share = growth.scatter
+    if leak.date.year < growth.since:
+        departure = 1 - (growth(leak.time.decimalyear) / leak.center).to_value(u.one)
+        share = np.hypot(share, departure)
+    return {
+        "date": leak.date.isoformat(),
+        "time": astropy.time.Time(leak.time, precision=3).isot,
+        "flat": str(eclipse.flat_record),
+        "leak": float(detector.value),
+        "share": float(share),
+        "limb": float(leak.limb_darkening),
+        "center": float(leak.center.to_value(u.DN / u.s)),
+        "sunset": float(leak.sunset.to_value(u.s)),
+        "width": float(leak.sunset_width.to_value(u.s)),
+        "euv": float(leak.euv),
+        "rms": float(leak.rms.to_value(u.DN)),
+    }
+
+
+def _epochs(state: dict) -> astropy.table.QTable:
+    """
+    The leak at disk center in level 1 times the flat field of the thin
+    focal-plane filter at disk center, which grows smoothly as the leak does
+    in the units of the detector, in the epochs between the eclipses of a
+    :func:`_state`: one from :data:`start` to the first eclipse, one from
+    each eclipse to the next, and one from the last eclipse for
+    :data:`extension`.
+
+    Between eclipses the leak is interpolated linearly. After the last
+    eclipse it grows along a line which reaches, after :data:`extension`,
+    the leak of the last eclipse grown at the doubling time of the eclipses,
+    and before the first it is held at that of the first.
+    """
+    leaks = state["eclipses"]
+    detector = u.Quantity([leak["leak"] for leak in leaks], u.DN / u.s)
+    share = np.array([leak["share"] for leak in leaks])
+    limb = np.array([leak["limb"] for leak in leaks])
+    times = astropy.time.Time(
+        [leak["time"] for leak in leaks], scale="utc", precision=3
     )
-    limb = np.array([leak.limb_darkening for leak in leaks])
-    times = astropy.time.Time([leak.time.isot for leak in leaks], precision=3)
+    doubling = state["growth"]["doubling"] * u.yr
 
     span = (times[1:] - times[:-1]).to(u.day)
     slope = (detector[1:] - detector[:-1]) / span
-    rate = (2 ** (extension / growth.doubling).to_value(u.one) - 1) / extension
+    rate = (2 ** (extension / doubling).to_value(u.one) - 1) / extension
     stop_last = astropy.time.Time((times[-1] + extension).isot, scale="utc")
 
     result = astropy.table.QTable()
@@ -198,13 +294,32 @@ def table() -> astropy.table.QTable:
     zero, and no less than zero is used. Its spread among the quadrants of
     the detector is added to the uncertainty.
     """
-    epochs = _epochs()
-    flats = aia_94_leak_paper.flats.load()
-    psf = aia_94_leak_paper.eclipses.psf()
-    attenuation = aia_94_leak_paper.filters.attenuation("eclipses")
+    return _rows(_state(), aia_94_leak_paper.flats.load(), version)
+
+
+def _rows(
+    state: dict, flats: astropy.table.QTable, ver_num: int
+) -> astropy.table.QTable:
+    """
+    The table of the leak made from a :func:`_state`, with a history of the
+    flat fields, as :func:`table` makes it.
+
+    Parameters
+    ----------
+    state
+        What the table is made from.
+    flats
+        The history of the flat fields, as
+        :func:`aia_94_leak_paper.flats.load` reads it.
+    ver_num
+        The version of the table, ``VER_NUM``.
+    """
+    epochs = _epochs(state)
+    psf = state["psf"]
+    thick = state["thick"]
     fractions = {
         "94_THIN": (1.0, 0.0),
-        "94_THICK": (max(attenuation.leak, 0.0), attenuation.leak_spread),
+        "94_THICK": (thick["fraction"], thick["spread"]),
     }
     end = epochs["T_STOP"][-1]
 
@@ -252,15 +367,15 @@ def table() -> astropy.table.QTable:
     result = astropy.table.QTable()
     result["T_START"] = astropy.time.Time(columns["T_START"], precision=3)
     result["T_STOP"] = astropy.time.Time(stops, precision=3)
-    result["VER_NUM"] = np.full(n, version)
+    result["VER_NUM"] = np.full(n, ver_num)
     result["WAVE_STR"] = columns["WAVE_STR"]
     result["WAVELNTH"] = np.full(n, 94)
     result["FLAT_REC"] = columns["FLAT_REC"]
     for name in ("LEAK", "LEAK_P1", "LEAK_ERR"):
         result[name] = _significant(u.Quantity(columns[name]))
     result["LIMB"] = _significant(np.array(columns["LIMB"]))
-    result["PSF_ETA"] = _significant(np.full(n, psf.eta))
-    result["PSF_SIG"] = _significant(np.full(n, psf.sigma) * u.R_sun)
+    result["PSF_ETA"] = _significant(np.full(n, psf["eta"]))
+    result["PSF_SIG"] = _significant(np.full(n, psf["sigma"]) * u.R_sun)
 
     descriptions = {
         "T_START": "the start of the row",
@@ -279,6 +394,7 @@ def table() -> astropy.table.QTable:
     for name, column in result.columns.items():
         column.info.description = descriptions[name]
     result.meta["reference"] = "https://github.com/roytsmart/aia-94-leak-paper"
+    result.meta["state"] = copy.deepcopy(state)
     return result
 
 

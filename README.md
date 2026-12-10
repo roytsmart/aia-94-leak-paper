@@ -71,6 +71,38 @@ ruff check          # linting, enforced in CI
 ruff format         # formatting, enforced in CI
 ```
 
+## The table of the leak for aiapy
+
+`aiapy.calibrate.correct_light_leak` subtracts the leak with a table made
+here (`aia_94_leak_paper.correction`). The article's own table, made from
+its eclipses, is written by
+
+```bash
+python -m aia_94_leak_paper.correction write --output DIR
+```
+
+and published as the release `leak-table-v{n}`. After each eclipse season,
+and whenever level 1 takes up a new flat field, the table is carried on
+rather than made again:
+
+```bash
+pip install "aia-94-leak-paper[data] @ git+https://github.com/roytsmart/aia-94-leak-paper@<tag>"
+python -m aia_94_leak_paper.correction update \
+    --table aia_V3_leak_table.ecsv --flats aia94-flats.ecsv \
+    --output new --cache cache
+```
+
+This looks at JSOC for the eclipse seasons that have ended since the
+table's last eclipse, taking the middle day of each, and for the flat fields
+level 1 has taken up since. It measures each new eclipse with the point
+spread function of the table, and if anything is new it writes to `new/`
+the next version of the table, the history of the flat fields to carry on
+next time, the archive file of each new eclipse, and `report.md`, which
+says what changed for a person to check before the table is published.
+The rows before the last eclipse of the earlier table never change. If
+nothing is new it writes nothing. A change to the model itself is a new
+table made with `write`, not an update.
+
 ## Continuous integration
 
 Every push runs the test suite, which builds the article and checks that no
