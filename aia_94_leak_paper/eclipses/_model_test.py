@@ -1,3 +1,5 @@
+import dataclasses
+
 import astropy.units as u
 import numpy as np
 import pytest
@@ -36,7 +38,14 @@ def test_measure():
     date = eclipses.dates[-1]
     path = eclipses.archive() / f"aia94_eclipse_{date:%Y%m%d}.fits"
     result = eclipses.measure(eclipses.read(path), eclipses.psf())
-    assert result == eclipses.fit(date)
+    expected = eclipses.fit(date)
+    assert (result.date, result.time) == (expected.date, expected.time)
+    # the fit may be restored from a cache made on another machine, so the
+    # last digits can differ; the tolerance is that of `test_published`
+    for field in dataclasses.fields(result):
+        if field.name not in ("date", "time"):
+            a, b = getattr(result, field.name), getattr(expected, field.name)
+            assert u.allclose(a, b, rtol=1e-4), field.name
 
 
 def test_measure_before_onset():

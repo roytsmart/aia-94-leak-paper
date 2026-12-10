@@ -4,7 +4,8 @@ Find the eclipse seasons after a day, and the day in the middle of each.
 SDO is eclipsed by the Earth once a day, around 07 UT, for three to four
 weeks twice a year, and the eclipses are longest in the middle of each
 season. A day is looked at in the 171 Å disk mean, a frame a minute, and
-the middle of a season is halfway between its first and last days.
+the middle of a season is halfway between its first and last days, or the
+day nearest it that JSOC has enough images of.
 """
 
 import collections.abc
@@ -36,15 +37,19 @@ _search = 20
 _longest = 45
 """How many days from its first day found a season is followed, at most."""
 
+_before = datetime.timedelta(minutes=30)
+"""How long after 05 UT the 171 Å disk mean is taken as that before an eclipse."""
+
 
 def eclipsed(date: datetime.date, cache: pathlib.Path) -> None | float:
     """
     For how many minutes of a day the 171 Å disk mean is under half its
-    value before, between 05 and 09 UT, or :obj:`None` if JSOC has too few
-    images of the day to tell.
+    median over the first half hour, between 05 and 09 UT, or :obj:`None`
+    if JSOC has too few images of the day, or of that half hour, to tell.
 
     The disk mean is divided by the exposure time, as in
-    :func:`aia_94_leak_paper.eclipses.ingress`.
+    :func:`aia_94_leak_paper.eclipses.ingress`, and an image without one is
+    left out.
 
     Parameters
     ----------
@@ -53,16 +58,21 @@ def eclipsed(date: datetime.date, cache: pathlib.Path) -> None | float:
     cache
         Where the answers of JSOC are kept.
     """
-    query = f"{_jsoc.series}[{date:%Y-%m-%d}T05:00:00Z/240m@1m][171]"
+    start = datetime.datetime.combine(date, datetime.time(5))
+    query = f"{_jsoc.series}[{start:%Y-%m-%dT%H:%M:%S}Z/240m@1m][171]"
     rows = _jsoc.keywords(query, "T_OBS,DATAMEAN,EXPTIME", cache)
-    rows = sorted(
-        (row for row in rows if float(row["EXPTIME"]) > 0.1),
-        key=lambda row: row["T_OBS"],
-    )
+    rows = [
+        row
+        for row in rows
+        if float(row["EXPTIME"]) > 0.1 and np.isfinite(float(row["DATAMEAN"]))
+    ]
     if len(rows) < 120:
         return None
     rate = np.array([float(r["DATAMEAN"]) / float(r["EXPTIME"]) for r in rows])
-    before = np.median(rate[:30])
+    early = np.array([r["T_OBS"] < f"{start + _before:%Y-%m-%dT%H:%M}" for r in rows])
+    if early.sum() < 10:
+        return None
+    before = np.median(rate[early])
     return float(np.sum(rate < before / 2))
 
 
@@ -130,4 +140,9 @@ def _season(
     first, last = edge(-one), edge(one)
     if first is None or last is None:
         return None
-    return first + (last - first) // 2
+
+    # the middle, or the day nearest it with enough images to measure; the
+    # first and last days have them, so one is always found
+    middle = first + (last - first) // 2
+    days = [first + k * one for k in range((last - first).days + 1)]
+    return next(d for d in sorted(days, key=lambda d: abs(d - middle)) if eclipsed(d))

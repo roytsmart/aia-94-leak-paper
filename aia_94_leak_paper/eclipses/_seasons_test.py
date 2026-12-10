@@ -1,6 +1,8 @@
 import collections.abc
 import datetime
+import pathlib
 
+import numpy as np
 import pytest
 
 import aia_94_leak_paper
@@ -90,7 +92,65 @@ def test_seasons_gaps() -> None:
     assert result == [_july]
 
 
+def test_seasons_gap_in_the_middle() -> None:
+    """
+    A middle day without enough images to measure gives way to the nearest
+    day with them, the earlier of two as near.
+    """
+    result = eclipses.seasons(
+        _january, datetime.date(2026, 9, 1), _eclipsed(_minutes((_july,)))
+    )
+    assert result == [_july - datetime.timedelta(days=1)]
+
+
 def test_seasons_none() -> None:
     """No season is found where there is none."""
     result = eclipses.seasons(_january, datetime.date(2026, 9, 1), _eclipsed({}))
     assert result == []
+
+
+def _rows(
+    minutes: range, eclipse: range, nan: range = range(0)
+) -> list[dict[str, str | float]]:
+    """
+    Keywords a minute apart from 05 UT, at the minutes of ``minutes``, with
+    the disk mean dark at those of ``eclipse`` and missing at those of
+    ``nan``.
+    """
+    return [
+        {
+            "T_OBS": f"2026-07-19T{5 + m // 60:02d}:{m % 60:02d}:10.35Z",
+            "DATAMEAN": np.nan if m in nan else 1.0 if m in eclipse else 300.0,
+            "EXPTIME": 2.0,
+        }
+        for m in minutes
+    ]
+
+
+@pytest.mark.parametrize(
+    "rows, expected",
+    [
+        # every image, eclipsed from 06:30 to 07:40
+        (_rows(range(240), range(90, 160)), 70.0),
+        # a disk mean missing before the eclipse is left out
+        (_rows(range(240), range(90, 160), nan=range(3, 4)), 70.0),
+        # the first half hour missing: too few images to tell
+        (_rows(range(40, 240), range(90, 160)), None),
+        # most of the day missing
+        (_rows(range(100), range(90, 100)), None),
+    ],
+)
+def test_eclipsed(
+    rows: list[dict[str, str | float]],
+    expected: None | float,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: pathlib.Path,
+) -> None:
+    """The minutes eclipsed are counted against the first half hour."""
+
+    def keywords(query: str, keys: str, cache: pathlib.Path) -> list[dict]:
+        assert query == "aia.lev1_euv_12s[2026-07-19T05:00:00Z/240m@1m][171]"
+        return rows
+
+    monkeypatch.setattr(eclipses._seasons._jsoc, "keywords", keywords)
+    assert eclipses.eclipsed(_july, tmp_path) == expected

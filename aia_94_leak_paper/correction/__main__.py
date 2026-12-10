@@ -7,10 +7,13 @@ Write the table of the leak, or carry a published one on.
 as an asset of the release ``leak-table-v{version}``, and prints its
 SHA-256 digest.
 
-``python -m aia_94_leak_paper.correction update --output DIR --cache DIR``
-carries a table on to the eclipse seasons that have ended since its last
-eclipse and to the flat fields level 1 has taken up since, from JSOC
-(:func:`aia_94_leak_paper.correction.update`). If there is anything new it
+``python -m aia_94_leak_paper.correction update --table FILE --flats FILE
+--output DIR --cache DIR`` carries a table, the latest published, and the
+history of the flat fields it was made with on to the eclipse seasons that
+have ended since its last eclipse and to the flat fields level 1 has taken
+up since, from JSOC (:func:`aia_94_leak_paper.correction.update`). Both are
+given, since after the first update they are no longer the ones this
+version of the package publishes. If there is anything new it
 writes to ``DIR/`` the next version of the table
 (``aia_V{n}_leak_table.ecsv``), the history of the flat fields it was made
 with (:data:`aia_94_leak_paper.flats.filename`), the archive file of each new
@@ -38,10 +41,8 @@ def _update(args: argparse.Namespace) -> None:
     eclipses = aia_94_leak_paper.eclipses
     flats = aia_94_leak_paper.flats
     cache = args.cache
-    previous = (
-        correction.published() if args.table is None else correction.read(args.table)
-    )
-    history = flats.load() if args.flats is None else _read(args.flats)
+    previous = correction.read(args.table)
+    history = _read(args.flats)
     if "state" not in previous.meta:
         raise SystemExit(
             "the table does not keep what it was made from, as tables before "
@@ -118,13 +119,14 @@ def main() -> None:
     update.add_argument(
         "--table",
         type=pathlib.Path,
-        help="the table to carry on, the one this version publishes if not given",
+        required=True,
+        help="the table to carry on, the latest published",
     )
     update.add_argument(
         "--flats",
         type=pathlib.Path,
-        help="the history of the flat fields it was made with, "
-        "the one this version publishes if not given",
+        required=True,
+        help="the history of the flat fields it was made with, published with it",
     )
     update.add_argument(
         "--until",
