@@ -55,10 +55,20 @@ __all__ = [
     "fit",
     "growth",
     "history",
+    "measure",
     "onset",
     "psf",
+    "revision",
     "seen",
 ]
+
+revision: int = 1
+"""
+The revision of the model, raised whenever a change to it changes the leak it
+measures. A table of the leak records the revision it was made with, and
+:func:`aia_94_leak_paper.correction.update` refuses to add eclipses measured
+with another to it.
+"""
 
 dates_psf: tuple[datetime.date, ...] = (
     datetime.date(2025, 1, 23),
@@ -351,8 +361,15 @@ def _fit(
     version: str,
     code: str,
 ) -> dict:
-    ingress = _ingress(aia_94_leak_paper.eclipses.load(date))
-    psf = PSF(eta=eta, sigma=sigma)
+    eclipse = aia_94_leak_paper.eclipses.load(date)
+    return _measure(_ingress(eclipse), PSF(eta=eta, sigma=sigma), setting)
+
+
+def _measure(ingress: _Ingress, psf: PSF, setting: None | tuple[float, float]) -> dict:
+    """
+    Fit the model to an ingress, with the time and width of the setting
+    held at ``setting`` unless it is :obj:`None`.
+    """
     use = ingress.use
 
     # the time and width of the setting are fit, or held at `setting`
@@ -435,6 +452,33 @@ def fit(date: datetime.date) -> Leak:
     result = _fit(
         date, p.eta, p.sigma, setting, aia_94_leak_paper.eclipses.version, _code
     )
+    return _leak(date, result)
+
+
+def measure(eclipse: "aia_94_leak_paper.eclipses.Eclipse", psf: PSF) -> Leak:
+    """
+    The leak in the ingress of an eclipse that need not be in the archive,
+    such as one of a season after the last of
+    :data:`aia_94_leak_paper.eclipses.dates`, with a given point spread
+    function, as :func:`fit` measures one in the archive since
+    :data:`onset`.
+
+    Parameters
+    ----------
+    eclipse
+        The eclipse, as :func:`aia_94_leak_paper.eclipses.read` reads it.
+    psf
+        The point spread function of the leak.
+    """
+    if eclipse.date.year < onset:
+        raise ValueError(
+            f"the setting is fit only since {onset}, not in {eclipse.date}"
+        )
+    return _leak(eclipse.date, _measure(_ingress(eclipse), psf, None))
+
+
+def _leak(date: datetime.date, result: dict) -> Leak:
+    """A :class:`Leak` from what :func:`_measure` gives."""
     rate = u.DN / u.s
     return Leak(
         date=date,

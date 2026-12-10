@@ -17,6 +17,7 @@ from ._table import (
     wave_strs,
     write,
 )
+from ._update import report, update
 
 __all__ = [
     "extension",
@@ -24,9 +25,11 @@ __all__ = [
     "leak",
     "published",
     "read",
+    "report",
     "sha256",
     "start",
     "table",
+    "update",
     "url",
     "version",
     "wave_strs",

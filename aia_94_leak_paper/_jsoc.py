@@ -3,6 +3,8 @@ Fetch AIA level-1 images and flat fields from JSOC, for the builders of the
 archives this article reads.
 """
 
+import hashlib
+import json
 import pathlib
 import time
 import urllib.request
@@ -13,6 +15,7 @@ from astropy.io import fits
 __all__ = [
     "fetch",
     "flat",
+    "keywords",
     "records",
     "retry",
     "series",
@@ -44,6 +47,41 @@ def client():
     import drms
 
     return drms.Client()
+
+
+def keywords(query: str, keys: str, cache: pathlib.Path) -> list[dict]:
+    """
+    The keywords of the records a query names, one dictionary per record,
+    kept in a cache so that a build can be resumed and repeated cheaply.
+
+    An empty answer may be a lapse of JSOC rather than a gap in the data, so
+    it is not kept, and is asked again next time. An answer is written
+    beside its file and moved there, so an interrupted build leaves no
+    partial answer behind.
+
+    Parameters
+    ----------
+    query
+        The query, a record set of a series.
+    keys
+        The keywords to read, separated by commas.
+    cache
+        Where the answers are kept, one file per query.
+    """
+    path = cache / f"{hashlib.sha256(query.encode()).hexdigest()[:20]}.json"
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))["rows"]
+    answer = retry(lambda: client().query(query, key=keys), what=query)
+    rows = [
+        {key: value.item() if hasattr(value, "item") else value for key, value in k}
+        for k in (row.items() for _, row in answer.iterrows())
+    ]
+    if rows:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_name(f"{path.name}.part")
+        part.write_text(json.dumps({"query": query, "rows": rows}), encoding="utf-8")
+        part.replace(path)
+    return rows
 
 
 def records(

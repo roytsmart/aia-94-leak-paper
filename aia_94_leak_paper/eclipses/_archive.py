@@ -27,6 +27,7 @@ __all__ = [
     "directory_default",
     "disk",
     "load",
+    "read",
     "sha256",
     "url",
     "version",
@@ -208,7 +209,22 @@ def load(
         Whether to read the images, which takes most of the time, or only
         the flat field and the disk.
     """
-    path = archive(directory) / f"aia94_eclipse_{date:%Y%m%d}.fits"
+    return read(archive(directory) / f"aia94_eclipse_{date:%Y%m%d}.fits", images)
+
+
+def read(path: pathlib.Path, images: bool = True) -> Eclipse:
+    """
+    Read the file of one day, as :func:`aia_94_leak_paper.eclipses.build`
+    writes it, from the archive or not.
+
+    Parameters
+    ----------
+    path
+        The file.
+    images
+        Whether to read the images, which takes most of the time, or only
+        the flat field and the disk.
+    """
     data, times, exposures = {}, {}, {}
     with fits.open(path) as hdul:
         p = hdul[0].header
@@ -234,7 +250,7 @@ def load(
                 )
     center, radius = disk(p, binning)
     return Eclipse(
-        date=date,
+        date=datetime.date.fromisoformat(p["DATE_ECL"]),
         images=data,
         times=times,
         exposures=exposures,
