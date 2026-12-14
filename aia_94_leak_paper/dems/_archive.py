@@ -28,7 +28,7 @@ __all__ = [
     "version",
 ]
 
-version: str = "dems-v1"
+version: str = "dems-v2"
 """The release of this repository the archive is an asset of."""
 
 url: str = (
@@ -37,7 +37,7 @@ url: str = (
 )
 """Where the archive is published."""
 
-sha256: str = "e572f09f9dba5e4c0d0a81f06ad0c50d932328fa0068c368a69f98d72f843703"
+sha256: str = "919d6121fe7d2eda82319cf68c8737ea9513347ef0ae53cb5d92e16c3ad7e4fe"
 """The SHA-256 digest of the archive, checked after every download."""
 
 

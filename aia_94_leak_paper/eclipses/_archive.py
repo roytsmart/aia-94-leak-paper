@@ -33,7 +33,7 @@ __all__ = [
     "version",
 ]
 
-version: str = "eclipses-v2"
+version: str = "eclipses-v3"
 """The release of this repository the archive is an asset of."""
 
 url: str = (
@@ -42,7 +42,7 @@ url: str = (
 )
 """Where the archive is published."""
 
-sha256: str = "4ea15ac78cdce128f31b9164c687e06045eed3a13ce5335fbae4bb37d6abf1ed"
+sha256: str = "158a199f63f44632f4d5f25ffd871ce8a7288616492f97a01196579506060b53"
 """The SHA-256 digest of the archive, checked after every download."""
 
 directory_default = pathlib.Path(

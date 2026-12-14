@@ -182,6 +182,10 @@ def test_errors(table: astropy.table.QTable) -> None:
         correction.leak(table, correction.start, r, wave_str="94_thin")
 
 
+@pytest.mark.xfail(
+    reason="the flat fields the right way up move the table from leak-table-v2; "
+    "leak-table-v3 will carry the change with the next model of the eclipses",
+)
 def test_published(table: astropy.table.QTable) -> None:
     """
     The table is the one published as its version, so a change to its
