@@ -185,6 +185,8 @@ def test_errors(table: astropy.table.QTable) -> None:
 @pytest.mark.xfail(
     reason="the flat fields the right way up move the table from leak-table-v2; "
     "leak-table-v3 will carry the change with the next model of the eclipses",
+    raises=AssertionError,
+    strict=True,
 )
 def test_published(table: astropy.table.QTable) -> None:
     """
