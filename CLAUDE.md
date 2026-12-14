@@ -54,7 +54,8 @@ Roy T. Smart is the corresponding author, then Charles C. Kankelborg.
 - **Data.** AIA level 1 images come from JSOC (`aia.lev1_euv_12s`, by SUMS path
   through `drms`), the synoptic level 1.5 images for the DEMs from
   `jsoc1.stanford.edu/data/aia/synoptic`, AIA flat fields from
-  `aia.flatfield`, and the images without a focal-plane filter from
+  `aia.flatfield` (its files, flat field and `DARK` alike, are upside down
+  against level 1, so `_jsoc.flat` reverses their rows), and the images without a focal-plane filter from
   `aia.lev1` (`WAVE_STR='304_OPEN'`, segment `image_lev1`). Cache downloads,
   keep the number of parallel requests to JSOC small (it answers 12 at once
   with HTTP 503), and keep `aia.lev1` queries to short windows: month-long

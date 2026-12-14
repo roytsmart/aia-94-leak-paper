@@ -23,7 +23,7 @@ __all__ = [
     "version",
 ]
 
-version: str = "flats-v2"
+version: str = "flats-v3"
 """The release of this repository the history is an asset of."""
 
 url: str = (
@@ -32,7 +32,7 @@ url: str = (
 )
 """Where the history is published."""
 
-sha256: str = "2ac5750fc73578ac6bff6647e4ef84401709b4deca074722f018ee6d71cf1a50"
+sha256: str = "ae01dd008c6f870409a0d3a7b59704eabf90d9b5be8d90448880dce7eb9fc211"
 """The SHA-256 digest of the history, checked after every download."""
 
 

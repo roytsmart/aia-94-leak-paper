@@ -62,7 +62,7 @@ __all__ = [
     "seen",
 ]
 
-revision: int = 1
+revision: int = 2
 """
 The revision of the model, raised whenever a change to it changes the leak it
 measures. A table of the leak records the revision it was made with, and

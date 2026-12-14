@@ -44,16 +44,17 @@ def test_between_hourly_images(history: astropy.table.QTable) -> None:
 def test_eclipses(history: astropy.table.QTable, date: datetime.date) -> None:
     """
     At each eclipse, the flat field of the thin filter is that of its images,
-    with the same value at disk center to within a percent: the history takes
-    it with one disk for the whole mission, and the pointing has moved the
-    disk by some tens of pixels since.
+    with the same value at disk center to within one and a half percent: the
+    history takes it with one disk for the whole mission, and the pointing has
+    moved the disk by some tens of pixels since, across the step of a few
+    percent between the upper and lower quadrants at disk center.
     """
     eclipse = eclipses.load(date, images=False)
     time = eclipses.fit(date).time
     rows = history[history["WAVE_STR"] == "94_THIN"]
     (row,) = rows[(rows["T_START"] <= time) & (time < rows["T_STOP"])]
     assert row["FLAT_REC"] == eclipse.flat_record
-    assert np.isclose(row["CENTER"], eclipse.flat_center, rtol=1e-2)
+    assert np.isclose(row["CENTER"], eclipse.flat_center, rtol=1.5e-2)
 
 
 _grid = astropy.time.Time("2026-01-01T00:00:03.570", scale="utc")

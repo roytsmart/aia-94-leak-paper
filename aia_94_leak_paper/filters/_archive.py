@@ -32,7 +32,7 @@ __all__ = [
     "version",
 ]
 
-version: str = "filters-v2"
+version: str = "filters-v3"
 """The release of this repository the archive is an asset of."""
 
 url: str = (
@@ -41,7 +41,7 @@ url: str = (
 )
 """Where the archive is published."""
 
-sha256: str = "28e29b0ec369e643ba055eea054f93acea2bea30e1bfe3263eb105a69bee8ba0"
+sha256: str = "4b760fb8305805b42edd7e8b878d411a3dae056cba3c9f0a8311f8eb29294d73"
 """The SHA-256 digest of the archive, checked after every download."""
 
 

@@ -28,7 +28,7 @@ __all__ = [
     "version",
 ]
 
-version: str = "entrance-v2"
+version: str = "entrance-v3"
 """The release of this repository the archive is an asset of."""
 
 url: str = (
@@ -37,7 +37,7 @@ url: str = (
 )
 """Where the archive is published."""
 
-sha256: str = "4654597f5dfc821b4bb1afd810572de53c1a346628d3a7f9c3e75688f0520fa8"
+sha256: str = "b9d41d57b19b74ffd54865c1c52a8effc46e3da8d4e80a30d81d7c1e00c114f5"
 """The SHA-256 digest of the archive, checked after every download."""
 
 

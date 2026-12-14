@@ -139,7 +139,13 @@ def fetch(source: str, path: pathlib.Path) -> pathlib.Path:
 
 def flat(record: str, flats: pathlib.Path) -> np.ndarray:
     """
-    The flat field named by the ``FLAT_REC`` keyword of an image.
+    The flat field named by the ``FLAT_REC`` keyword of an image, the right
+    way up for level 1.
+
+    The files of ``aia.flatfield`` are upside down against level 1: the noise
+    of level-1 dark frames follows one over the flat field only once its rows
+    are reversed, and level 1 dips where the ``DARK`` of the same record had
+    hot pixels only once its rows are reversed too.
 
     Some old records are no longer online; JSOC holds their flat fields again
     as the current records of the same prime keys, ``WAVE_STR`` and
@@ -161,4 +167,4 @@ def flat(record: str, flats: pathlib.Path) -> np.ndarray:
             )
             source = paths.flatfield.iloc[0]
         fetch(source, path)
-    return fits.getdata(path).astype(np.float32)
+    return fits.getdata(path)[::-1].astype(np.float32)
