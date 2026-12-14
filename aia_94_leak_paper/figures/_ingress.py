@@ -3,6 +3,7 @@ import datetime
 import aastex
 import astropy.units as u
 import matplotlib.pyplot as plt
+import named_arrays as na
 import numpy as np
 
 import aia_94_leak_paper
@@ -23,7 +24,7 @@ times_ingress: u.Quantity = [-20, 60, 110, 150, 185, 215] * u.s
 def ingress() -> aastex.FigureStar:
     """
     Frames of 94 Å and 171 Å through the ingress of one eclipse, each less
-    the umbra and divided by its exposure time.
+    the dark of the eclipse fit and divided by its exposure time.
     """
     eclipse = aia_94_leak_paper.eclipses.load(date_ingress)
     position = eclipse.position
@@ -53,8 +54,10 @@ def ingress() -> aastex.FigureStar:
         frames = (
             eclipse.images[f"INGRESS{channel}"] / eclipse.exposures[f"INGRESS{channel}"]
         )
-        dark = np.median(
+        # the dark as the eclipse fit takes it
+        dark = na.mean_trimmed(
             eclipse.images[f"UMBRA{channel}"] / eclipse.exposures[f"UMBRA{channel}"],
+            q=aia_94_leak_paper.eclipses.trim,
             axis="time",
         )
         rate = (frames - dark).to(u.DN / u.s)
@@ -91,8 +94,8 @@ def ingress() -> aastex.FigureStar:
         aastex.NoEscape(r"""
 The ingress of the eclipse of \ingressDate\ in the 94\,\AA\ (top) and 171\,\AA\ (bottom) channels,
 at the times marked after the 171\,\AA\ disk mean began to fall.
-Each frame is level~1, averaged over $16 \times 16$ pixels, less the median of the umbra just after
-the ingress, and divided by its
+Each frame is level~1, averaged over $16 \times 16$ pixels, less the mean of the umbra just after
+the ingress with its brightest and faintest \umbraTrim\ of frames trimmed, and divided by its
 exposure time; 94\,\AA\ is multiplied by the flat field at disk center, so that it is in the units of
 the detector there.
 The atmosphere absorbs the \EUV\ from the lower right, and the corona of both channels goes with it,
