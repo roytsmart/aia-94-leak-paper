@@ -29,6 +29,7 @@ from ._model import (
     psf,
     revision,
     seen,
+    trim,
 )
 from ._residuals import Residuals, before_setting, residuals
 from ._seasons import eclipsed, seasons, settled
@@ -66,6 +67,7 @@ __all__ = [
     "seen",
     "settled",
     "sha256",
+    "trim",
     "url",
     "version",
 ]

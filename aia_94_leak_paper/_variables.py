@@ -118,6 +118,8 @@ def variables() -> list[aastex.Variable]:
         aastex.Variable(name="numEclipses", value=len(dates)),
         aastex.Variable(name="yearFirst", value=min(dates).year),
         aastex.Variable(name="yearLast", value=max(dates).year),
+        # the share of the frames of the umbra trimmed from each end of the dark
+        aastex.Variable(name="umbraTrim", value=_percent(eclipses.trim)),
         # the leak at disk center in the first and the last eclipse
         aastex.Variable(name="leakFirst", value=_measured(first.center.to(rate))),
         aastex.Variable(name="leakLast", value=_measured(last.center.to(rate))),

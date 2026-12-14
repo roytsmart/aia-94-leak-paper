@@ -26,8 +26,9 @@ def eclipses() -> aastex.Section:
     \EUV\ is, and multiplied by the flat field at disk center to keep the units of the detector
     there; in the units of the detector the leak carries the pattern of the flat field, with a step
     at the edge of each quadrant from the gain of its amplifier.
-    The dark is the median of the umbra just after the whole disk has set, rather than minutes
-    later, since the offset of each quadrant drifts.
+    The dark is the mean of the umbra just after the whole disk has set, rather than minutes
+    later, since the offset of each quadrant drifts, with its brightest and faintest \umbraTrim\ of
+    frames trimmed, so that a particle hit in one frame is not printed into every frame of its bin.
 \item \textbf{Residuals.}
     On the plateau, the frames are brighter than the fit toward the right of the detector in every
     eclipse since \yearOnset, whichever way the edge sweeps the disk, by \plateauGradient\ of the
