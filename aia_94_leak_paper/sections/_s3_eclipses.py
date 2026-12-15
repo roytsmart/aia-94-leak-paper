@@ -22,10 +22,13 @@ def eclipses() -> aastex.Section:
     Each bin of the disk on a clock started by its own 171\,\AA\ edge; a forward model of a
     limb-darkened disk setting behind the atmosphere, seen through a \PSF\ with a sharp core and
     broad wings, plus whatever \EUV\ is left, fit to the frames in which the \EUV\ is gone.
-    The leak reaches the same detector as the \EUV, so the 94\,\AA\ frames are flat fielded as the
-    \EUV\ is, and multiplied by the flat field at disk center to keep the units of the detector
-    there; in the units of the detector the leak carries the pattern of the flat field, with a step
-    at the edge of each quadrant from the gain of its amplifier.
+    The frames are fit in level~0, what the camera read: level~1 times the flat field it was divided
+    by, plus the dark of the pipeline it was less, so that what adds to the frames on the detector
+    adds to them in the fit too.
+    The leak reaches the same detector as the \EUV, and in the units of the detector carries the
+    pattern of the flat field, with a step at the edge of each quadrant from the gain of its
+    amplifier; this fits the eclipses at least as well as the gains of the amplifiers alone or a
+    smooth flat field.
     The dark is the mean of the umbra just after the whole disk has set, rather than minutes
     later, since the offset of each quadrant drifts, with its brightest and faintest \umbraTrim\ of
     frames trimmed, so that a particle hit in one frame is not printed into every frame of its bin.

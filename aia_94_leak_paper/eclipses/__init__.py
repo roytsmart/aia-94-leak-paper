@@ -14,7 +14,7 @@ from ._archive import (
     url,
     version,
 )
-from ._build import binned, binning, build, channels, ingress
+from ._build import binned, binning, build, channels, ingress, level_0
 from ._dates import dates
 from ._model import (
     PSF,
@@ -56,6 +56,7 @@ __all__ = [
     "growth",
     "history",
     "ingress",
+    "level_0",
     "load",
     "measure",
     "onset",

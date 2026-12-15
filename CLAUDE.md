@@ -60,9 +60,10 @@ Roy T. Smart is the corresponding author, then Charles C. Kankelborg.
   keep the number of parallel requests to JSOC small (it answers 12 at once
   with HTTP 503), and keep `aia.lev1` queries to short windows: month-long
   ones with a `WAVE_STR` condition time out or are killed.
-- **The archives.** Each of `eclipses` (the ingresses in level 1, binned
-  16 x 16, with the 94 Å flat field; the leak is fit flat fielded, since it
-  reaches the detector as the EUV does),
+- **The archives.** Each of `eclipses` (the ingresses in level 0, put back
+  from level 1 with the flat field and `DARK` of each frame's `FLAT_REC`,
+  binned 16 x 16, with the 94 Å flat field; the leak is fit in level 0 and
+  is seen through the flat field as the EUV is),
   `noise` (the noon runs, reduced to statistics per region), `filters` (the
   last two frames through the thick focal-plane filter on 2026-03-07, one
   with the band and one without, averaged per region, and the run through
