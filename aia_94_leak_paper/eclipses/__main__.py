@@ -43,6 +43,11 @@ def main() -> None:
         help="where the flat fields are kept",
     )
     build.add_argument(
+        "--darks",
+        type=pathlib.Path,
+        help="where the darks are kept, --flats if not given",
+    )
+    build.add_argument(
         "--output",
         type=pathlib.Path,
         required=True,
@@ -60,7 +65,11 @@ def main() -> None:
     if args.command == "build":
         for date in args.date or eclipses.dates:
             path = eclipses.build(
-                date, cache=args.cache, flats=args.flats, output=args.output
+                date,
+                cache=args.cache,
+                flats=args.flats,
+                output=args.output,
+                darks=args.darks,
             )
             print(
                 f"{date}: {path.name}, {path.stat().st_size / 2**20:.1f} MiB",

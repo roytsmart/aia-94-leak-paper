@@ -5,10 +5,12 @@ For each day in :data:`dates`, the ingress is found from the disk means of
 the 171 Å channel, and the 94 Å and 171 Å images of three windows are
 fetched: a few frames eight minutes before the ingress, every frame of the
 ingress, and three minutes of the umbra just after the whole disk has set,
-which are the dark reference. Every image is level 1 and is averaged over
-square bins, and the flat field the 94 Å images were divided by is averaged
-over the same bins and kept with them. Each day is written to a FITS file
-of its own.
+which are the dark reference.
+
+Every image is put back into level 0 (:func:`level_0`), what the camera
+read, and averaged over square bins. The flat field the 94 Å images were
+divided by in level 1 is averaged over the same bins and kept with them.
+Each day is written to a FITS file of its own.
 """
 
 import datetime
@@ -26,6 +28,7 @@ __all__ = [
     "build",
     "channels",
     "ingress",
+    "level_0",
 ]
 
 binning: int = 16
@@ -48,6 +51,31 @@ def binned(image: np.ndarray) -> np.ndarray:
     return image.reshape(ny // binning, binning, nx // binning, binning).mean(
         axis=(1, 3)
     )
+
+
+def level_0(image: np.ndarray, flat: np.ndarray, dark: np.ndarray) -> np.ndarray:
+    """
+    An image of level 1 put back into level 0, what the camera read, in DN:
+    the image times the flat field it was divided by, plus the dark of the
+    pipeline it was less, rounded to whole DN.
+
+    Where level 1 keeps quarters of a DN, as 94 Å does from 2018 August on,
+    this is level 0 exactly. Where level 1 keeps whole DN, as 94 Å did before
+    and 171 Å does, each pixel is within about a DN of it, which averaging
+    over a bin makes small. The pixels the pipeline replaced as particle hits
+    keep their replacements, since level 1 does not hold what they were.
+
+    Parameters
+    ----------
+    image
+        The image of level 1, with the axes ``y`` and ``x``.
+    flat
+        The flat field of the record its ``FLAT_REC`` names
+        (:func:`aia_94_leak_paper._jsoc.flat`).
+    dark
+        The dark of the same record (:func:`aia_94_leak_paper._jsoc.dark`).
+    """
+    return np.round(image * flat + dark)
 
 
 def ingress(date: datetime.date) -> tuple[np.datetime64, np.datetime64]:
@@ -89,6 +117,7 @@ def build(
     cache: pathlib.Path,
     flats: pathlib.Path,
     output: pathlib.Path,
+    darks: None | pathlib.Path = None,
 ) -> pathlib.Path:
     """
     Write the archive file of one day and return its path.
@@ -105,7 +134,11 @@ def build(
         Where the flat fields are kept.
     output
         Where to write the archive file.
+    darks
+        Where the darks are kept, ``flats`` if :obj:`None`.
     """
+    if darks is None:
+        darks = flats
     start, gone = ingress(date)
     # the dark is taken as soon as the visible disk has set everywhere, since
     # the offset of each readout quadrant drifts by about a hundredth of a DN
@@ -124,6 +157,7 @@ def build(
     hdus = []
     header = None
     flat_records = set()
+    calibration = {}
     for channel in channels:
         for group, (begin, seconds) in windows.items():
             records = _jsoc.records(begin, seconds, channel)
@@ -141,7 +175,13 @@ def build(
                     flat_records.add(h["FLAT_REC"])
                 if header is None:
                     header = h
-                images.append(binned(image))
+                record_flat = h["FLAT_REC"]
+                if record_flat not in calibration:
+                    calibration[record_flat] = (
+                        _jsoc.flat(record_flat, flats),
+                        _jsoc.dark(record_flat, darks),
+                    )
+                images.append(binned(level_0(image, *calibration[record_flat])))
                 rows.append(
                     (
                         h["T_OBS"],
@@ -213,8 +253,8 @@ def build(
         "DSUN_OBS",
     ):
         p[key] = (header[key], "of the first 94 frame before the eclipse")
-    p["UNITS94"] = ("DN", "94: level 1")
-    p["UNITS171"] = ("DN", "171: level 1")
+    p["UNITS94"] = ("DN", "94: level 0, despiked")
+    p["UNITS171"] = ("DN", "171: level 0, despiked")
     p["CREATOR"] = (
         f"aia-94-leak-paper {importlib.metadata.version('aia-94-leak-paper')}",
         "",

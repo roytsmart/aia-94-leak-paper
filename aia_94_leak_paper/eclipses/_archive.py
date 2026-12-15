@@ -33,7 +33,7 @@ __all__ = [
     "version",
 ]
 
-version: str = "eclipses-v3"
+version: str = "eclipses-v4"
 """The release of this repository the archive is an asset of."""
 
 url: str = (
@@ -42,7 +42,7 @@ url: str = (
 )
 """Where the archive is published."""
 
-sha256: str = "158a199f63f44632f4d5f25ffd871ce8a7288616492f97a01196579506060b53"
+sha256: str = "51fbb7e9e49df012a2ff9ba0bd0791fffb48c17b956cdfec661954f30eedba21"
 """The SHA-256 digest of the archive, checked after every download."""
 
 directory_default = pathlib.Path(
@@ -132,8 +132,9 @@ class Eclipse:
     """
     The ingress of one eclipse, averaged over square bins.
 
-    Every image has the axes ``time``, ``y``, and ``x``, is level 1, and is
-    not divided by the exposure time. Read without its images
+    Every image has the axes ``time``, ``y``, and ``x``, is level 0 (level 1
+    put back into what the camera read, :func:`aia_94_leak_paper.eclipses.level_0`),
+    and is not divided by the exposure time. Read without its images
     (:func:`load` with ``images=False``), :attr:`images`, :attr:`times`,
     and :attr:`exposures` are empty.
     """
@@ -155,12 +156,12 @@ class Eclipse:
 
     flat: na.ScalarArray
     """
-    The flat field the 94 Å images were divided by, averaged over the same
-    bins, with the axes ``y`` and ``x``.
+    The flat field the 94 Å images were divided by in level 1, averaged
+    over the same bins, with the axes ``y`` and ``x``.
     """
 
     flat_record: str
-    """The flat field the 94 Å images were divided by, as their ``FLAT_REC`` names it."""
+    """The flat field the 94 Å images were divided by in level 1, as their ``FLAT_REC`` names it."""
 
     start: astropy.time.Time
     """When the 171 Å disk mean began to fall."""

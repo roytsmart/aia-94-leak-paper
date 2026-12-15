@@ -1,6 +1,6 @@
 """
-Fetch AIA level-1 images and flat fields from JSOC, for the builders of the
-archives this article reads.
+Fetch AIA level-1 images, flat fields and darks from JSOC, for the builders
+of the archives this article reads.
 """
 
 import hashlib
@@ -13,6 +13,7 @@ import numpy as np
 from astropy.io import fits
 
 __all__ = [
+    "dark",
     "fetch",
     "flat",
     "keywords",
@@ -137,34 +138,68 @@ def fetch(source: str, path: pathlib.Path) -> pathlib.Path:
     return path
 
 
-def flat(record: str, flats: pathlib.Path) -> np.ndarray:
+def _calibration(record: str, segment: str, directory: pathlib.Path) -> np.ndarray:
     """
-    The flat field named by the ``FLAT_REC`` keyword of an image, the right
-    way up for level 1.
+    A segment of the record of ``aia.flatfield`` named by the ``FLAT_REC``
+    keyword of an image, the right way up for level 1, kept in a directory
+    as ``flat_N.fits`` or ``dark_N.fits`` for the record ``N``.
 
     The files of ``aia.flatfield`` are upside down against level 1: the noise
     of level-1 dark frames follows one over the flat field only once its rows
     are reversed, and level 1 dips where the ``DARK`` of the same record had
     hot pixels only once its rows are reversed too.
 
-    Some old records are no longer online; JSOC holds their flat fields again
+    Some old records are no longer online; JSOC holds their segments again
     as the current records of the same prime keys, ``WAVE_STR`` and
     ``T_START``, which are used instead.
     """
-    path = flats / record.replace("aia.flatfield[:#", "flat_").replace("]", ".fits")
+    prefix = {"flatfield": "flat_", "DARK": "dark_"}[segment]
+    name = record.replace("aia.flatfield[:#", prefix).replace("]", ".fits")
+    path = directory / name
     if not path.exists():
         keys, paths = retry(
-            lambda: client().query(record, key="WAVE_STR,T_START", seg="flatfield"),
+            lambda: client().query(record, key="WAVE_STR,T_START", seg=segment),
             what=record,
         )
-        source = paths.flatfield.iloc[0]
+        source = paths[segment].iloc[0]
         if "SUM" not in source:
             wave_str, start = keys.WAVE_STR.iloc[0], keys.T_START.iloc[0]
             current = f"aia.flatfield[{wave_str}][{start}]"
             _, paths = retry(
-                lambda: client().query(current, key="WAVE_STR", seg="flatfield"),
+                lambda: client().query(current, key="WAVE_STR", seg=segment),
                 what=current,
             )
-            source = paths.flatfield.iloc[0]
+            source = paths[segment].iloc[0]
         fetch(source, path)
     return fits.getdata(path)[::-1].astype(np.float32)
+
+
+def flat(record: str, flats: pathlib.Path) -> np.ndarray:
+    """
+    The flat field named by the ``FLAT_REC`` keyword of an image, the right
+    way up for level 1, which level 1 is divided by.
+
+    Parameters
+    ----------
+    record
+        The ``FLAT_REC`` of the image.
+    flats
+        Where the flat fields are kept.
+    """
+    return _calibration(record, "flatfield", flats)
+
+
+def dark(record: str, darks: pathlib.Path) -> np.ndarray:
+    """
+    The dark of the pipeline in the record named by the ``FLAT_REC`` keyword
+    of an image, the right way up for level 1: level 1 is level 0 less this
+    dark, divided by the flat field of the same record (:func:`flat`).
+
+    Parameters
+    ----------
+    record
+        The ``FLAT_REC`` of the image.
+    darks
+        Where the darks are kept.
+    """
+    return _calibration(record, "DARK", darks)

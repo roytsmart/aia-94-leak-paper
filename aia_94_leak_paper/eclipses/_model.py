@@ -9,24 +9,27 @@ frames in which the EUV is gone are fit with
 
 .. math::
 
-    I_{94} = \\mathrm{PSF} * \\left( A \\left[1 - u (1 - \\mu)\\right]
+    I_{94} = \\frac{F}{F_c} \\, \\mathrm{PSF} * \\left( A \\left[1 - u (1 - \\mu)\\right]
         \\tfrac{1}{2} \\mathrm{erfc}\\frac{s - s_\\mathrm{set}}{w} \\right)
         + a P_{94},
 
 a limb-darkened disk of amplitude :math:`A` setting behind the atmosphere
 at a time :math:`s_\\mathrm{set}` after the EUV edge, seen through the point
-spread function of the leak, plus a fraction :math:`a` of the 94 Å image
-before the edge, whatever EUV is left. The point spread function is a sharp
-core and a broad Gaussian wing which carries a fraction :math:`\\eta` of the
-light; it is fit once to the eclipses in which the leak is brightest and
-then held fixed.
+spread function of the leak and the flat field :math:`F` relative to that at
+disk center :math:`F_c`, plus a fraction :math:`a` of the 94 Å image before
+the edge, whatever EUV is left. The point spread function is a sharp core and
+a broad Gaussian wing which carries a fraction :math:`\\eta` of the light; it
+is fit once to the eclipses in which the leak is brightest and then held
+fixed.
 
-The leak reaches the same detector as the EUV, so the 94 Å frames are fit
-in level 1, flat fielded as the EUV is: in the units of the detector the
-leak carries the pattern of the flat field, the gains of the four readout
-amplifiers and the sensitivity of the detector across the disk. They are
-multiplied by the flat field at disk center, so that the leak there is in
-the units of the detector.
+The frames are level 0, what the camera read (the archive puts level 1 back
+into it), less the dark: the mean of the frames of the umbra, in DN, before
+any frame is divided by its exposure time. So what adds to the frames on the
+detector adds to them in the fit too. The leak reaches the same detector as
+the EUV, and is seen through the flat field as the EUV is: the gains of the
+four readout amplifiers and the sensitivity of the detector across the disk.
+So in level 1 it keeps the shape of the disk. The amplitude :math:`A` is the
+leak at disk center in level 0 there, which is level 1 times :math:`F_c`.
 """
 
 import dataclasses
@@ -63,7 +66,7 @@ __all__ = [
     "trim",
 ]
 
-revision: int = 3
+revision: int = 4
 """
 The revision of the model, raised whenever a change to it changes the leak it
 measures. A table of the leak records the revision it was made with, and
@@ -159,14 +162,13 @@ class _Ingress:
     s: np.ndarray
     """The time of each frame after the EUV edge of each bin, in seconds."""
     data: np.ndarray
-    """
-    94 Å in level 1 times the flat field at disk center, less the dark,
-    scaled to the median exposure, in DN.
-    """
+    """94 Å in level 0, less the dark, scaled to the median exposure, in DN."""
     before: np.ndarray
-    """94 Å before the EUV edge of each bin, less the dark, in DN."""
+    """94 Å before the EUV edge of each bin, in level 0 less the dark, in DN."""
     r: np.ndarray
     """The distance of each bin from the center of the disk, in solar radii."""
+    flat: np.ndarray
+    """The flat field of each bin relative to that at disk center, which the leak is seen through."""
     use: np.ndarray
     """The samples the model is fit to."""
     radius: float
@@ -186,20 +188,24 @@ def _ingress(eclipse: "aia_94_leak_paper.eclipses.Eclipse") -> _Ingress:
     """Put the 94 Å frames of an ingress on the clock of the EUV edge of each bin."""
     images, exposures = eclipse.images, eclipse.exposures
 
-    def rate(key: str) -> na.ScalarArray:
-        return images[key] / exposures[key]
+    # the images are level 0, so the dark of each channel is the umbra in DN,
+    # less which each frame is divided by its exposure time: the mean of the
+    # umbra with its brightest and faintest frames trimmed, so that a particle
+    # hit in one frame of it is not printed into every frame of its bin, and
+    # with less noise than the median
+    darks = {
+        channel: na.mean_trimmed(images[f"UMBRA{channel}"], q=trim, axis="time")
+        for channel in (94, 171)
+    }
+
+    def rate(key: str, channel: int) -> na.ScalarArray:
+        return (images[key] - darks[channel]) / exposures[key]
 
     # when 171 falls through half its value before the eclipse, in each bin;
-    # the corners beyond the field stop see nothing, and divide by zero; the
-    # dark is the mean of the umbra with its brightest and faintest frames
-    # trimmed, so that a particle hit in one frame of it is not printed into
-    # every frame of its bin, and with less noise than the median
-    dark171 = na.mean_trimmed(rate("UMBRA171"), q=trim, axis="time")
+    # the corners beyond the field stop see nothing, and divide by zero
     t171 = _seconds(eclipse.times["INGRESS171"], eclipse.start)
     with np.errstate(divide="ignore", invalid="ignore"):
-        transmission = (rate("INGRESS171") - dark171) / (
-            rate("PRE171").mean("time") - dark171
-        )
+        transmission = rate("INGRESS171", 171) / rate("PRE171", 171).mean("time")
         below = transmission < 0.5
         after = np.argmax(below, axis="time")
         before = after | {"time": np.maximum(after["time"] - 1, 0)}
@@ -227,22 +233,20 @@ def _ingress(eclipse: "aia_94_leak_paper.eclipses.Eclipse") -> _Ingress:
     )
     plane = t0 + gx * x + gy * y
 
-    # 94 on that clock, less the dark and scaled to the median exposure, in
-    # level 1 times the flat field at disk center
+    # 94 on that clock, in level 0 less the dark, scaled to the median exposure
     exposure = np.median(exposures["INGRESS94"].ndarray)
     t94 = _seconds(eclipse.times["INGRESS94"], eclipse.start)
     s = t94 - plane
 
     def scaled(key: str) -> na.ScalarArray:
-        return images[key] * eclipse.flat_center * exposure / exposures[key]
+        return rate(key, 94) * exposure
 
-    dark = na.mean_trimmed(scaled("UMBRA94"), q=trim, axis="time")
-    data = scaled("INGRESS94") - dark
+    data = scaled("INGRESS94")
 
     # each bin before its edge, from its own frames where there are any
     early = (s >= _window[0]) & (s < _window[1])
     count = np.sum(early, axis="time")
-    pre = scaled("PRE94").mean("time") - dark
+    pre = scaled("PRE94").mean("time")
     before94 = np.where(
         count > 0,
         np.sum(np.where(early, data, 0 * u.DN), axis="time") / np.maximum(count, 1),
@@ -265,6 +269,7 @@ def _ingress(eclipse: "aia_94_leak_paper.eclipses.Eclipse") -> _Ingress:
         data=data.to(u.DN).ndarray_aligned(axes3).value,
         before=before94.to(u.DN).ndarray_aligned(axes).value,
         r=r.ndarray_aligned(axes),
+        flat=(eclipse.flat / eclipse.flat_center).ndarray_aligned(axes),
         use=use.broadcast_to(s.shape).ndarray_aligned(axes3),
         radius=eclipse.radius,
         exposure=exposure,
@@ -278,7 +283,7 @@ def _model(q: np.ndarray, ingress: _Ingress, psf: PSF) -> np.ndarray:
     mu = np.sqrt(np.clip(1 - np.square(ingress.r), 0, 1))
     disk = np.where(ingress.r < 1, amplitude * (1 - u_limb * (1 - mu)), 0)
     images = disk * 0.5 * scipy.special.erfc((ingress.s - s_set) / w)
-    return psf(images, ingress.radius) + a * ingress.before
+    return ingress.flat * psf(images, ingress.radius) + a * ingress.before
 
 
 _q0 = np.array([1.0, 0.55, 75.0, 5.0, 0.01])
@@ -415,7 +420,7 @@ def _measure(ingress: _Ingress, psf: PSF, setting: None | tuple[float, float]) -
         "euv": a,
         "center": np.median(seen[r < 0.1]) * per_second,
         "glow": np.median(seen[(r > 1.05) & (r < 1.15)]) * per_second,
-        "quiet": np.median(ingress.before[r < 1 / 3]) * per_second,
+        "quiet": np.median((ingress.before / ingress.flat)[r < 1 / 3]) * per_second,
         "rms": float(np.sqrt(np.mean(np.square(result.fun)))),
     }
 
