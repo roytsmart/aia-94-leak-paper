@@ -12,6 +12,7 @@ from . import (
     flats,
     noise,
     sections,
+    switches,
     tables,
 )
 from ._acronyms import acronyms
@@ -37,6 +38,7 @@ __all__ = [
     "pdf",
     "preamble",
     "sections",
+    "switches",
     "tables",
     "variables",
 ]

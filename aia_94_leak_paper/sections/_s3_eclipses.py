@@ -25,10 +25,11 @@ def eclipses() -> aastex.Section:
     The frames are fit in level~0, what the camera read: level~1 times the flat field it was divided
     by, plus the dark of the pipeline it was less, so that what adds to the frames on the detector
     adds to them in the fit too.
-    The leak reaches the same detector as the \EUV, and in the units of the detector carries the
-    pattern of the flat field, with a step at the edge of each quadrant from the gain of its
-    amplifier; this fits the eclipses at least as well as the gains of the amplifiers alone or a
-    smooth flat field.
+    The model multiplies the leak by the flat field relative to its value at disk center, as if
+    the leak were seen through it as the \EUV\ is.
+    \roy{It is not: with the whole Sun up (Section~\ref{sec:IndependentChecks}) the leak carries
+    little of the fine structure of the flat field and does not rise with it beyond the limb.
+    Give the leak its own pattern across the detector.}
     The dark is the mean of the umbra just after the whole disk has set, rather than minutes
     later, since the offset of each quadrant drifts, with its brightest and faintest \umbraTrim\ of
     frames trimmed, so that a particle hit in one frame is not printed into every frame of its bin.

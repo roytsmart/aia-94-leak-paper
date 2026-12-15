@@ -1,3 +1,5 @@
+import itertools
+
 import aastex
 import astropy.units as u
 import numpy as np
@@ -103,6 +105,51 @@ def variables() -> list[aastex.Variable]:
         rf" to \ensuremath{{{e}}}" for e in euv[1:]
     )
     metal = {table: filters.metal_visible(table) for table in filters.tables}
+    # the leak with the whole Sun up, from the ends of the run through the
+    # thick filter: at disk center, against the EUV there and against what
+    # the eclipses expect; the disk through a point spread function fit to
+    # it; its wing, how even it is around the Sun, and how much brighter
+    # there, relative to disk center, the fit to the eclipses is; how the two
+    # ends of the run differ; and how it meets the flat field, the detector,
+    # and the edge of the field
+    switches = aia_94_leak_paper.switches
+    whole = switches.leak()
+    whole_disk = switches.disk()
+    whole_expected = switches.expected()
+    whole_archive = switches.load()
+    whole_center = switches.ring(whole.detector, 0, 0.1)
+    whole_euv = switches.ring(whole.euv, 0, 0.1)
+    whole_wing = switches.ring(whole.detector, *switches.wing)
+    whole_ratio = (whole_center / switches.ring(whole_expected.image, 0, 0.1)).to_value(
+        u.one
+    )
+    # the wing over disk center, as the eclipses expect it over as it is
+    whole_excess = (
+        switches.ring(whole_expected.image, *switches.wing) / whole_wing
+    ).to_value(u.one) * whole_ratio - 1
+    rings = [(lo, lo + 0.1) for lo in np.arange(0, 0.85, 0.1)] + [switches.wing]
+    whole_ends = max(
+        abs(
+            (
+                switches.ring(switches.leak("START").detector, *ring)
+                / switches.ring(switches.leak("END").detector, *ring)
+            ).to_value(u.one)
+            - 1
+        )
+        for ring in rings
+    )
+    around = {
+        name: switches.around(a, *aia_94_leak_paper.figures.ring_around)[1]
+        for name, a in {"leak": whole.detector, "euv": whole.euv}.items()
+    }
+    around = {name: (a.std() / a.mean()).to_value(u.one) for name, a in around.items()}
+    texture, texture_error = switches.texture()
+    flat_step = [
+        switches.ring(whole_archive.flats["THIN"], lo, hi)
+        for lo, hi in itertools.pairwise(switches.step)
+    ]
+    response = switches.response()
+    whole_edge = switches.edge(whole.detector)
     entrance = aia_94_leak_paper.entrance
     monitor = entrance.load()
     bright = entrance.brightness(monitor)
@@ -284,6 +331,114 @@ def variables() -> list[aastex.Variable]:
         aastex.Variable(
             name="filterMetalPalm",
             value=aastex.NoEscape(rf"\ensuremath{{{_figures(metal['palm'])}}}"),
+        ),
+        # the leak with the whole Sun up: the day of the run through the thick
+        # filter, how many frames are kept on each side of each of its ends
+        # and how many with the shutter closed, how much of the EUV the thick
+        # filter passes, and how nearly the two ends of the run agree
+        aastex.Variable(
+            name="switchesDate",
+            value=aastex.NoEscape(
+                f"{switches.date:%Y} {switches.date:%B} {switches.date.day}"
+            ),
+        ),
+        aastex.Variable(name="switchesFrames", value=switches.frames),
+        aastex.Variable(
+            name="switchesClosed", value=whole_archive.closed.shape["time"]
+        ),
+        aastex.Variable(
+            name="switchesTransmission",
+            value=aastex.NoEscape(
+                rf"\ensuremath{{{_figures(switches.transmission())}}}"
+            ),
+        ),
+        aastex.Variable(name="switchesEnds", value=_percent(whole_ends)),
+        # the leak at disk center, its share of the signal there, and what it
+        # is of the leak the eclipses expect that day
+        aastex.Variable(name="switchesCenter", value=_measured(whole_center)),
+        aastex.Variable(
+            name="switchesShare",
+            value=_percent((whole_center / (whole_center + whole_euv)).to_value(u.one)),
+        ),
+        aastex.Variable(name="switchesCenterRatio", value=_percent(whole_ratio)),
+        # the disk through a point spread function fit to it: how far out it
+        # is fit, its limb darkening, and the share and the width of its
+        # wing, with those of the eclipses; the width only to one figure, since
+        # it moves by a tenth of a radius with how much of the EUV the thick
+        # filter passes and with how far out the disk is fit
+        aastex.Variable(
+            name="switchesExtent",
+            value=aastex.NoEscape(rf"\ensuremath{{{switches.extent:g}\,R_\odot}}"),
+        ),
+        aastex.Variable(
+            name="switchesLimbDarkening",
+            value=aastex.NoEscape(
+                rf"\ensuremath{{{_figures(whole_disk.limb_darkening)}}}"
+            ),
+        ),
+        aastex.Variable(name="switchesWingShare", value=_percent(whole_disk.psf.eta)),
+        aastex.Variable(
+            name="switchesWingWidth",
+            value=aastex.NoEscape(
+                rf"\ensuremath{{{_figures(whole_disk.psf.sigma, digits=1)}\,R_\odot}}"
+            ),
+        ),
+        aastex.Variable(name="eclipsesWingShare", value=_percent(eclipses.psf().eta)),
+        aastex.Variable(
+            name="eclipsesWingWidth",
+            value=aastex.NoEscape(
+                rf"\ensuremath{{{_figures(eclipses.psf().sigma)}\,R_\odot}}"
+            ),
+        ),
+        # its wing beyond the limb as a share of disk center, how much it and
+        # the EUV vary around the Sun, and how much brighter the fit to the
+        # eclipses is there, relative to disk center
+        aastex.Variable(
+            name="switchesWing",
+            value=_percent((whole_wing / whole_center).to_value(u.one)),
+        ),
+        aastex.Variable(name="switchesAround", value=_percent(around["leak"])),
+        aastex.Variable(name="switchesAroundEUV", value=_percent(around["euv"])),
+        aastex.Variable(name="switchesWingExcess", value=_percent(whole_excess)),
+        # how much of the fine structure of the flat field it carries, and by
+        # how much the flat field steps up beyond the limb
+        aastex.Variable(
+            name="switchesTexture",
+            value=aastex.NoEscape(rf"\ensuremath{{{texture:.2f}}}"),
+        ),
+        aastex.Variable(
+            name="switchesTextureError",
+            value=aastex.NoEscape(rf"\ensuremath{{{texture_error:.2f}}}"),
+        ),
+        aastex.Variable(
+            name="switchesFlatStep", value=_percent(flat_step[1] / flat_step[0] - 1)
+        ),
+        # its pattern across the detector: how much brighter than a round
+        # disk toward the west, and fainter toward the east
+        aastex.Variable(
+            name="switchesWest",
+            value=_percent(switches.ring(response, *switches.pattern, "west") - 1),
+        ),
+        aastex.Variable(
+            name="switchesEast",
+            value=_percent(1 - switches.ring(response, *switches.pattern, "east")),
+        ),
+        # how much it falls at the edge of the field, what it is just beyond
+        # it and far beyond it in the corners of the detector, and what the
+        # fit to the eclipses has there
+        aastex.Variable(
+            name="switchesEdgeDrop",
+            value=_percent(1 - (whole_edge[1] / whole_edge[0]).to_value(u.one)),
+        ),
+        aastex.Variable(
+            name="switchesEdgeOutside", value=_measured(whole_edge[1].to(rate))
+        ),
+        aastex.Variable(
+            name="switchesCorner", value=_measured(whole_edge[2].to(rate), digits=1)
+        ),
+        aastex.Variable(
+            name="switchesCornerExpected",
+            value=_measured(switches.edge(whole_expected.image)[2].to(rate)),
         ),
         # the images without a focal-plane filter: the month of the first, the
         # ring they are compared with the leak in, and how much they have

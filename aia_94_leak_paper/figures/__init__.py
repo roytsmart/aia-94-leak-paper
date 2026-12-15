@@ -10,6 +10,7 @@ from ._ingress import date_ingress, ingress, times_ingress
 from ._leak_history import leak_history
 from ._noise import noise
 from ._residuals import dates_residuals, residuals
+from ._switches import ring_around, switches
 
 __all__ = [
     "date_ingress",
@@ -21,5 +22,7 @@ __all__ = [
     "leak_history",
     "noise",
     "residuals",
+    "ring_around",
+    "switches",
     "times_ingress",
 ]
