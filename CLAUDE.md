@@ -29,6 +29,12 @@ The leak is measured four independent ways, and each gets its own section:
   the recovery from the reset of 2026-03-06; redo if the AIA team takes
   better data), against the leak through the thin filter measured both by
   the noise of the run after it and by the eclipses that bracket the day;
+  the leak with the whole Sun up, from the frames through the thin filter
+  less those through the thick one beside them at each end of the run of
+  2026-12-03 (its wing, its edge at the edge of the field, and its own
+  pattern across the detector: it is not seen through the flat field as the
+  EUV is, and its pattern turns over at the limb, so no one map times the
+  whole leak stands in for the flat field);
   the images AIA takes without a focal-plane
   filter (`304_OPEN`, monitoring the visible light through the entrance
   filters) grow with it, at a constant ratio since 2019; the 304 Å channel
@@ -63,11 +69,16 @@ Roy T. Smart is the corresponding author, then Charles C. Kankelborg.
 - **The archives.** Each of `eclipses` (the ingresses in level 0, put back
   from level 1 with the flat field and `DARK` of each frame's `FLAT_REC`,
   binned 16 x 16, with the 94 Å flat field; the leak is fit in level 0 and
-  is seen through the flat field as the EUV is),
+  taken to be seen through the flat field as the EUV is, which `thick_filter`
+  finds it is not),
   `noise` (the noon runs, reduced to statistics per region), `filters` (the
   last two frames through the thick focal-plane filter on 2026-03-07, one
   with the band and one without, averaged per region, and the run through
   the thin filter after them, reduced the same way as `noise`),
+  `thick_filter` (the 94 Å frames on each side of each end of the run through
+  the thick filter on 2026-12-03, with the shutter-closed frames of that
+  week and the flat fields of both filters, in level 0, binned 16 x 16; a
+  single FITS file, so no `pack`),
   `entrance` (one image a month without a focal-plane filter, binned
   16 x 16), `dems` (the six coronal channels at noon, binned to 4.8
   arcsec, with the 94 Å flat field), and `flats` (which 94 Å flat field level 1

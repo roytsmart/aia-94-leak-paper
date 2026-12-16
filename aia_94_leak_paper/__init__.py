@@ -13,6 +13,7 @@ from . import (
     noise,
     sections,
     tables,
+    thick_filter,
 )
 from ._acronyms import acronyms
 from ._authors import authors
@@ -38,5 +39,6 @@ __all__ = [
     "preamble",
     "sections",
     "tables",
+    "thick_filter",
     "variables",
 ]
