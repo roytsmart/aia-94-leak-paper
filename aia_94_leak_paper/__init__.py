@@ -12,8 +12,8 @@ from . import (
     flats,
     noise,
     sections,
-    switches,
     tables,
+    thick_filter,
 )
 from ._acronyms import acronyms
 from ._authors import authors
@@ -38,7 +38,7 @@ __all__ = [
     "pdf",
     "preamble",
     "sections",
-    "switches",
     "tables",
+    "thick_filter",
     "variables",
 ]

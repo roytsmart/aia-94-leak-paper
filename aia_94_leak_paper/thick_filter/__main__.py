@@ -1,11 +1,11 @@
 """
-Rebuild the archive of the frames of 94 Å around its switches between its
-focal-plane filters from JSOC.
+Rebuild the archive of the run of 94 Å through its thick focal-plane filter
+from JSOC.
 
-``python -m aia_94_leak_paper.switches build`` writes
-:data:`aia_94_leak_paper.switches.filename`, the file published as a release
+``python -m aia_94_leak_paper.thick_filter build`` writes
+:data:`aia_94_leak_paper.thick_filter.filename`, the file published as a release
 asset, and prints its SHA-256 digest for
-:data:`aia_94_leak_paper.switches.sha256`. Building needs ``drms``
+:data:`aia_94_leak_paper.thick_filter.sha256`. Building needs ``drms``
 (``pip install -e .[data]``).
 """
 
@@ -17,8 +17,8 @@ import aia_94_leak_paper
 
 
 def main() -> None:
-    switches = aia_94_leak_paper.switches
-    parser = argparse.ArgumentParser(prog="python -m aia_94_leak_paper.switches")
+    thick_filter = aia_94_leak_paper.thick_filter
+    parser = argparse.ArgumentParser(prog="python -m aia_94_leak_paper.thick_filter")
     commands = parser.add_subparsers(dest="command", required=True)
 
     build = commands.add_parser("build", help="write the archive file from JSOC")
@@ -45,7 +45,7 @@ def main() -> None:
 
     args = parser.parse_args()
     if args.command == "build":
-        path = switches.build(
+        path = thick_filter.build(
             cache=args.cache, flats=args.flats, output=args.output, darks=args.darks
         )
         digest = hashlib.sha256(path.read_bytes()).hexdigest()

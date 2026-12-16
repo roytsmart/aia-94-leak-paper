@@ -4,7 +4,7 @@ focal-plane filter less those through its thick one beside them, at each end
 of a run through the thick filter.
 """
 
-from ._archive import Switches, load, path, read, sha256, url, version
+from ._archive import Run, load, path, read, sha256, url, version
 from ._build import build, date, filename, frames, groups
 from ._model import (
     Disk,
@@ -31,7 +31,7 @@ from ._model import (
 __all__ = [
     "Disk",
     "Image",
-    "Switches",
+    "Run",
     "annulus",
     "around",
     "build",

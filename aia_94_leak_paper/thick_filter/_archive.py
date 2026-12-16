@@ -1,8 +1,8 @@
 """
-Fetch the archive of the frames of 94 Å around its switches between its
-focal-plane filters and read it.
+Fetch the archive of the run of 94 Å through its thick focal-plane filter
+and read it.
 
-The archive is built by :func:`aia_94_leak_paper.switches.build` and
+The archive is built by :func:`aia_94_leak_paper.thick_filter.build` and
 published as an asset of a release of this repository, so that building the
 article needs neither JSOC nor the level-1 images.
 """
@@ -24,7 +24,7 @@ from ..eclipses._archive import _position, disk
 from ._build import filename
 
 __all__ = [
-    "Switches",
+    "Run",
     "load",
     "path",
     "read",
@@ -33,7 +33,7 @@ __all__ = [
     "version",
 ]
 
-version: str = "switches-v1"
+version: str = "thick-filter-v1"
 """The release of this repository the archive is an asset of."""
 
 url: str = (
@@ -62,7 +62,7 @@ def path(directory: None | pathlib.Path = None) -> pathlib.Path:
 
 
 @dataclasses.dataclass
-class Switches:
+class Run:
     """
     The frames of 94 Å on each side of each end of its run through the thick
     focal-plane filter, averaged over square bins.
@@ -77,7 +77,7 @@ class Switches:
     """The day of the run."""
 
     images: dict[str, na.ScalarArray]
-    """The frames of each group of :data:`aia_94_leak_paper.switches.groups`."""
+    """The frames of each group of :data:`aia_94_leak_paper.thick_filter.groups`."""
 
     times: dict[str, na.ScalarArray]
     """The time each frame was observed (``T_OBS``), keyed as :attr:`images`."""
@@ -147,7 +147,7 @@ class Switches:
         return 2 * y.astype(int) + x.astype(int)
 
 
-def load(directory: None | pathlib.Path = None) -> Switches:
+def load(directory: None | pathlib.Path = None) -> Run:
     """
     Read the archive.
 
@@ -160,9 +160,9 @@ def load(directory: None | pathlib.Path = None) -> Switches:
     return read(path(directory))
 
 
-def read(path: pathlib.Path) -> Switches:
+def read(path: pathlib.Path) -> Run:
     """
-    Read the file :func:`aia_94_leak_paper.switches.build` writes, from the
+    Read the file :func:`aia_94_leak_paper.thick_filter.build` writes, from the
     archive or not.
 
     Parameters
@@ -199,7 +199,7 @@ def read(path: pathlib.Path) -> Switches:
     closed = images.pop("CLOSED")
     times.pop("CLOSED")
     exposures.pop("CLOSED")
-    return Switches(
+    return Run(
         date=datetime.date.fromisoformat(p["DATE_RUN"]),
         images=images,
         times=times,

@@ -68,12 +68,13 @@ Roy T. Smart is the corresponding author, then Charles C. Kankelborg.
 - **The archives.** Each of `eclipses` (the ingresses in level 0, put back
   from level 1 with the flat field and `DARK` of each frame's `FLAT_REC`,
   binned 16 x 16, with the 94 Å flat field; the leak is fit in level 0 and
-  is seen through the flat field as the EUV is),
+  taken to be seen through the flat field as the EUV is, which `thick_filter`
+  finds it is not),
   `noise` (the noon runs, reduced to statistics per region), `filters` (the
   last two frames through the thick focal-plane filter on 2026-03-07, one
   with the band and one without, averaged per region, and the run through
   the thin filter after them, reduced the same way as `noise`),
-  `switches` (the 94 Å frames on each side of each end of the run through
+  `thick_filter` (the 94 Å frames on each side of each end of the run through
   the thick filter on 2026-12-03, with the shutter-closed frames of that
   week and the flat fields of both filters, in level 0, binned 16 x 16; a
   single FITS file, so no `pack`),

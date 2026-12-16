@@ -6,31 +6,31 @@ import pytest
 
 import aia_94_leak_paper
 
-switches = aia_94_leak_paper.switches
+thick_filter = aia_94_leak_paper.thick_filter
 eclipses = aia_94_leak_paper.eclipses
 rate = u.DN / u.s
 
 
 def ring(image, inner, outer, sector=None) -> float:
     """The median of an image in a ring, as a number: per second for an image of the leak."""
-    return float(u.Quantity(switches.ring(image, inner, outer, sector)).value)
+    return float(u.Quantity(thick_filter.ring(image, inner, outer, sector)).value)
 
 
 def test_load():
-    archive = switches.load()
-    assert archive.date == switches.date
-    assert set(archive.images) == set(switches.groups)
-    for group in switches.groups:
+    archive = thick_filter.load()
+    assert archive.date == thick_filter.date
+    assert set(archive.images) == set(thick_filter.groups)
+    for group in thick_filter.groups:
         image = archive.images[group]
         assert image.axes == ("time", "y", "x")
-        assert image.shape["time"] == switches.frames
+        assert image.shape["time"] == thick_filter.frames
         # equal to the millisecond, as the frames of a run are
         exposures = archive.exposures[group].ndarray.to_value(u.s)
         assert exposures == pytest.approx(exposures[0], abs=1e-3)
     assert archive.closed.axes == ("time", "y", "x")
-    assert archive.closed.shape["time"] >= switches.frames
+    assert archive.closed.shape["time"] >= thick_filter.frames
     # the frames through the thin filter come before the run and after it
-    times = {group: archive.times[group].ndarray for group in switches.groups}
+    times = {group: archive.times[group].ndarray for group in thick_filter.groups}
     assert times["START_THIN"].max() < times["START_THICK"].min()
     assert times["START_THICK"].max() < times["END_THICK"].min()
     assert times["END_THICK"].max() < times["END_THIN"].min()
@@ -44,7 +44,7 @@ def test_load():
 
 def test_closed():
     # with the shutter closed the camera reads its pedestal and little else
-    archive = switches.load()
+    archive = thick_filter.load()
     closed = archive.closed.mean("time")
     assert 100 * u.DN < closed.min()
     assert closed.max() - closed.min() < 5 * u.DN
@@ -53,7 +53,7 @@ def test_closed():
 def test_transmission():
     # the thick filter passes of the EUV about what its extra zirconium
     # would, and what the frame of the day after the reset gave
-    tau = switches.transmission()
+    tau = thick_filter.transmission()
     assert tau == pytest.approx(aia_94_leak_paper.filters.euv_table, rel=0.1)
     assert tau == pytest.approx(
         aia_94_leak_paper.filters.attenuation("eclipses").euv, rel=0.03
@@ -61,7 +61,7 @@ def test_transmission():
 
 
 def test_leak():
-    image = switches.leak()
+    image = thick_filter.leak()
     assert image.detector.axes == ("y", "x")
     assert image.detector.unit.is_equivalent(rate)
     center = ring(image.detector, 0, 0.1)
@@ -71,7 +71,7 @@ def test_leak():
     last = leaks[-1]
     doubling = eclipses.growth(leaks).doubling
     years = (
-        (np.datetime64(switches.date) - np.datetime64(last.date))
+        (np.datetime64(thick_filter.date) - np.datetime64(last.date))
         / np.timedelta64(1, "D")
     ) / 365.25
     grown = last.center * 2 ** (years * u.yr / doubling).to_value(u.one)
@@ -88,14 +88,16 @@ def test_leak():
 @pytest.mark.parametrize("inner, outer", [(0, 0.3), (0.5, 0.8), (1.1, 1.3)])
 def test_leak_ends(inner, outer):
     # the two ends of the run, an hour and a half apart, give the same leak
-    start, end = (ring(switches.leak(e).detector, inner, outer) for e in switches.ends)
+    start, end = (
+        ring(thick_filter.leak(e).detector, inner, outer) for e in thick_filter.ends
+    )
     assert start == pytest.approx(end, rel=0.02)
 
 
 def test_leak_smooth_around_the_sun():
     # beyond the limb the leak is nearly the same all the way round, where
     # the corona is not
-    image = switches.leak()
+    image = thick_filter.leak()
     sectors = ("east", "west", "north", "south")
     wing, euv = (
         np.array([ring(a, 1.2, 1.4, s) for s in sectors])
@@ -108,9 +110,9 @@ def test_leak_smooth_around_the_sun():
 def test_leak_without_the_step_of_the_flat():
     # beyond the limb the flat field steps up; the leak on the detector does
     # not rise with it, so in level 1 it steps down
-    archive = switches.load()
-    image = switches.leak()
-    rings = list(itertools.pairwise(switches.step))
+    archive = thick_filter.load()
+    image = thick_filter.leak()
+    rings = list(itertools.pairwise(thick_filter.step))
     flat = [ring(archive.flats["THIN"], *edges) for edges in rings]
     detector = [ring(image.detector, *edges) for edges in rings]
     level_1 = [ring(image.level_1, *edges) for edges in rings]
@@ -120,8 +122,8 @@ def test_leak_without_the_step_of_the_flat():
 
 
 def test_disk():
-    result = switches.disk()
-    image = switches.leak()
+    result = thick_filter.disk()
+    image = thick_filter.leak()
     # the model of the eclipses fits the leak with the whole Sun up, on the
     # disk and in the wing
     for inner, outer in [(0, 0.1), (0.5, 0.6), (1.1, 1.2), (1.2, 1.3)]:
@@ -136,9 +138,9 @@ def test_disk():
 
 
 def test_response():
-    response = switches.response()
+    response = thick_filter.response()
     assert response.axes == ("y", "x")
-    image = switches.leak()
+    image = thick_filter.leak()
     # it is defined inside the field and nowhere else
     axes = ("y", "x")
     defined = np.isfinite(response.ndarray_aligned(axes))
@@ -148,7 +150,7 @@ def test_response():
     assert ring(response, 0, 0.9) == pytest.approx(1, abs=0.03)
     assert ring(response, 0.3, 0.9, "west") > 1.05 * ring(response, 0.3, 0.9, "east")
     # with it the round disk follows the leak far better than without
-    ratio = (image.detector / switches.disk().image).ndarray_aligned(axes)
+    ratio = (image.detector / thick_filter.disk().image).ndarray_aligned(axes)
     r = image.r.ndarray_aligned(axes)
     disk = r < 0.9
     values = response.ndarray_aligned(axes)
@@ -161,21 +163,21 @@ def test_response():
 
 def test_texture():
     # the leak carries little of the fine structure of the flat field
-    share, error = switches.texture()
+    share, error = thick_filter.texture()
     assert error < 0.05
     assert 0 < share < 0.4
 
 
 @pytest.mark.parametrize("sector", ["east", "west", "north", "south"])
 def test_ring_sector(sector):
-    image = switches.leak()
+    image = thick_filter.leak()
     whole = ring(image.detector, 0.3, 0.6)
     assert ring(image.detector, 0.3, 0.6, sector) == pytest.approx(whole, rel=0.25)
 
 
 def test_around():
-    image = switches.leak()
-    angle, wing = switches.around(image.detector, 1.2, 1.4, count=8)
+    image = thick_filter.leak()
+    angle, wing = thick_filter.around(image.detector, 1.2, 1.4, count=8)
     assert angle.shape == wing.shape == (8,)
     assert np.all(np.diff(angle) == 45)
     assert wing.unit.is_equivalent(rate)
@@ -186,19 +188,19 @@ def test_around():
 
 
 def test_edge():
-    image = switches.leak()
-    inside, outside, far = switches.edge(image.detector)
+    image = thick_filter.leak()
+    inside, outside, far = thick_filter.edge(image.detector)
     # the leak falls at the edge of the field, though not to nothing
     assert 0 * rate < far < outside < 0.8 * inside
     # the EUV all but ends there
-    inside, outside, far = switches.edge(image.euv)
+    inside, outside, far = thick_filter.edge(image.euv)
     assert outside < 0.2 * inside
     assert abs(far) < 0.1 * inside
 
 
 def test_expected():
-    result = switches.expected()
-    image = switches.leak()
+    result = thick_filter.expected()
+    image = thick_filter.leak()
     # the leak of the last eclipse, carried on at its doubling time, give or
     # take what the thick filter may pass
     assert ring(image.detector, 0, 0.1) == pytest.approx(
@@ -207,6 +209,8 @@ def test_expected():
     assert result.amplitude > eclipses.history()[-1].amplitude
     # beyond the limb, where it is multiplied by the flat field, it is too
     # bright for its disk center, and in the corners far too bright
-    excess = ring(result.image, *switches.wing) / ring(image.detector, *switches.wing)
+    excess = ring(result.image, *thick_filter.wing) / ring(
+        image.detector, *thick_filter.wing
+    )
     assert excess > 1.1 * ring(result.image, 0, 0.1) / ring(image.detector, 0, 0.1)
-    assert switches.edge(result.image)[2] > 5 * switches.edge(image.detector)[2]
+    assert thick_filter.edge(result.image)[2] > 5 * thick_filter.edge(image.detector)[2]

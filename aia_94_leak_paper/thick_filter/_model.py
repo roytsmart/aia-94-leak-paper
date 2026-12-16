@@ -48,7 +48,7 @@ import scipy.optimize
 
 import aia_94_leak_paper
 
-from ._archive import Switches, load
+from ._archive import Run, load
 
 __all__ = [
     "Disk",
@@ -138,7 +138,7 @@ _axes = ("y", "x")
 
 
 @functools.cache
-def _switches() -> Switches:
+def _run() -> Run:
     """The archive, read once."""
     return load()
 
@@ -151,20 +151,20 @@ def _grid() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     the ``x`` axis of the detector in degrees, their distance from the
     center of the field in pixels, and their quadrant.
     """
-    switches = _switches()
-    position = switches.position
-    shape = switches.closed.shape
+    run = _run()
+    position = run.position
+    shape = run.closed.shape
     x = position.x.broadcast_to({a: shape[a] for a in _axes}).ndarray_aligned(_axes)
     y = position.y.broadcast_to({a: shape[a] for a in _axes}).ndarray_aligned(_axes)
-    distance = switches.distance.ndarray_aligned(_axes).to_value(u.pix)
-    quadrant = switches.quadrant.ndarray_aligned(_axes)
+    distance = run.distance.ndarray_aligned(_axes).to_value(u.pix)
+    quadrant = run.quadrant.ndarray_aligned(_axes)
     return np.hypot(x, y), np.degrees(np.arctan2(y, x)), distance, quadrant
 
 
 def _inside_field() -> np.ndarray:
     """The bins inside the field of the telescope."""
     *_, distance, _ = _grid()
-    return distance < (_switches().edge - _inside).to_value(u.pix)
+    return distance < (_run().edge - _inside).to_value(u.pix)
 
 
 @functools.cache
@@ -176,7 +176,7 @@ def _dark() -> np.ndarray:
     the eclipses are, against particle hits.
     """
     trim = aia_94_leak_paper.eclipses.trim
-    dark = na.mean_trimmed(_switches().closed, q=trim, axis="time")
+    dark = na.mean_trimmed(_run().closed, q=trim, axis="time")
     return dark.ndarray_aligned(_axes).to_value(u.DN)
 
 
@@ -191,21 +191,20 @@ def _frames(end: str) -> dict[str, np.ndarray]:
     The offset of a quadrant is the median, in its corner beyond the field,
     of the mean of the frames through the thick filter, which are dark there.
     """
-    switches = _switches()
+    run = _run()
     *_, distance, quadrant = _grid()
-    corner = distance > (switches.edge + _beyond).to_value(u.pix)
+    corner = distance > (run.edge + _beyond).to_value(u.pix)
     axes = ("time",) + _axes
     raw = {
-        side: switches.images[f"{end}_{side}"].ndarray_aligned(axes).to_value(u.DN)
-        - _dark()
+        side: run.images[f"{end}_{side}"].ndarray_aligned(axes).to_value(u.DN) - _dark()
         for side in ("THIN", "THICK")
     }
     thick = raw["THICK"].mean(axis=0)
     offset = np.array([np.median(thick[corner & (quadrant == q)]) for q in range(4)])
     result = {}
     for side, frames in raw.items():
-        flat = switches.flats[side].ndarray_aligned(_axes)
-        exposure = switches.exposures[f"{end}_{side}"].ndarray.to_value(u.s)
+        flat = run.flats[side].ndarray_aligned(_axes)
+        exposure = run.exposures[f"{end}_{side}"].ndarray.to_value(u.s)
         result[side] = (frames - offset[quadrant]) / flat / exposure[:, None, None]
     return result
 
@@ -216,12 +215,12 @@ def _smooth_leak() -> np.ndarray:
     twice :data:`_fine` from the limb, where the leak ends, and from the
     seams between the quadrants, where the gain of the amplifier steps.
     """
-    switches = _switches()
+    run = _run()
     r, *_ = _grid()
     clear = 2 * _fine
-    shape = switches.closed.shape
+    shape = run.closed.shape
     seam = [np.abs(np.arange(shape[a]) - (shape[a] - 1) / 2) < clear for a in _axes]
-    near_limb = np.abs(r - 1) * switches.radius < clear
+    near_limb = np.abs(r - 1) * run.radius < clear
     return ~(near_limb | seam[0][:, None] | seam[1][None, :])
 
 
@@ -248,17 +247,17 @@ def transmission() -> float:
     groups of frames, three minutes in which the brightest regions change,
     so that end is not used.
     """
-    switches = _switches()
+    run = _run()
     r, *_ = _grid()
     frames = _frames("START")
     reference = frames["THIN"].mean(axis=0)
     region = (r < extent) & _smooth_leak()
     where = region & (reference > np.percentile(reference[region], _bright))
     fine = _highpass(reference)[where]
-    start = switches.times["START_THIN"].ndarray[0]
+    start = run.times["START_THIN"].ndarray[0]
     seconds, slopes = {}, {}
     for side in frames:
-        times = switches.times[f"START_{side}"].ndarray
+        times = run.times[f"START_{side}"].ndarray
         seconds[side] = (times - start).to_value(u.s)
         slopes[side] = np.array(
             [np.sum(_highpass(f)[where] * fine) / np.sum(fine**2) for f in frames[side]]
@@ -328,20 +327,20 @@ def leak(end: None | str = None) -> Image:
     end
         One of :data:`ends`, or :obj:`None` for the mean of both.
     """
-    switches = _switches()
+    run = _run()
     level_1, euv = (
         np.mean(a, axis=0)
         for a in zip(*[_leak(e) for e in (ends if end is None else (end,))])
     )
-    flat = switches.flats["THIN"].ndarray_aligned(_axes)
+    flat = run.flats["THIN"].ndarray_aligned(_axes)
     rate = u.DN / u.s
     return Image(
         detector=na.ScalarArray(level_1 * flat * rate, axes=_axes),
         level_1=na.ScalarArray(level_1 * rate, axes=_axes),
         euv=na.ScalarArray(euv * rate, axes=_axes),
-        position=switches.position,
-        distance=switches.distance,
-        edge=switches.edge,
+        position=run.position,
+        distance=run.distance,
+        edge=run.edge,
     )
 
 
@@ -451,8 +450,8 @@ def edge(image: na.ScalarArray) -> tuple[u.Quantity, u.Quantity, u.Quantity]:
     image
         The image, with the axes ``y`` and ``x``.
     """
-    radius = _switches().edge
-    reach = _switches().distance.max().ndarray
+    radius = _run().edge
+    reach = _run().distance.max().ndarray
     lo, hi = _near
     return (
         u.Quantity(annulus(image, radius - hi, radius - lo)),
@@ -491,7 +490,7 @@ def _disk(q: np.ndarray) -> np.ndarray:
     mu = np.sqrt(np.clip(1 - np.square(r), 0, 1))
     disk = np.where(r < 1, 1 - limb_darkening * (1 - mu), 0.0)
     psf = aia_94_leak_paper.eclipses.PSF(eta=eta, sigma=sigma)
-    return amplitude * psf(disk[None], _switches().radius)[0]
+    return amplitude * psf(disk[None], _run().radius)[0]
 
 
 @functools.cache
@@ -540,17 +539,17 @@ def expected() -> Disk:
     it.
     """
     eclipses = aia_94_leak_paper.eclipses
-    switches = _switches()
+    run = _run()
     leaks = eclipses.history()
     last = leaks[-1]
-    times = switches.times["START_THICK"].ndarray
+    times = run.times["START_THICK"].ndarray
     years = (times[0] - last.time).to(u.yr)
     grown = 2 ** (years / eclipses.growth(leaks).doubling).to_value(u.one)
     amplitude = (last.amplitude * grown).to(u.DN / u.s)
     psf = eclipses.psf()
     q = [amplitude.value, last.limb_darkening, psf.eta, psf.sigma]
-    flat = switches.flats["THIN"]
-    flat = flat / eclipses.at_center(flat, switches.center, switches.radius)
+    flat = run.flats["THIN"]
+    flat = flat / eclipses.at_center(flat, run.center, run.radius)
     return Disk(
         amplitude=amplitude,
         limb_darkening=last.limb_darkening,
@@ -576,7 +575,7 @@ def response() -> na.ScalarArray:
     data = leak().detector.ndarray_aligned(_axes).to_value(u.DN / u.s)
     model = disk().image.ndarray_aligned(_axes).to_value(u.DN / u.s)
     r, _, distance, quadrant = _grid()
-    field = distance < _switches().edge.to_value(u.pix)
+    field = distance < _run().edge.to_value(u.pix)
     good = field & _steady() & (np.abs(r - 1) > limb)
     ratio = np.where(good, data / model, 0.0)
     result = np.full(data.shape, np.nan)
@@ -613,7 +612,7 @@ def texture() -> tuple[float, float]:
     def fine(a: np.ndarray) -> np.ndarray:
         return (a / scipy.ndimage.gaussian_filter(a, _fine) - 1)[where]
 
-    flat = fine(_switches().flats["THIN"].ndarray_aligned(_axes))
+    flat = fine(_run().flats["THIN"].ndarray_aligned(_axes))
     level_1 = fine(image.level_1.ndarray_aligned(_axes).to_value(u.DN / u.s))
     slope = np.sum(flat * level_1) / np.sum(flat**2)
     residual = level_1 - slope * flat

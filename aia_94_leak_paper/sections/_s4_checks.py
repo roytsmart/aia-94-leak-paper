@@ -44,40 +44,40 @@ def checks() -> aastex.Section:
     \roy{Redo this comparison if the \AIA\ team can take more frames through the spare outside an
     anomaly of the instrument: it rests on a single frame, taken the day after a reset.}
 \item \textbf{The leak with the whole Sun up.}
-    On \switchesDate\ the \AIA\ team ran the channel through the spare for an hour and a half,
+    On \thickFilterDate\ the \AIA\ team ran the channel through the spare for an hour and a half,
     with 304\,\AA, which shares its filter wheel, left on its thin filter, so that no frame of
     the run carries the artifact.
-    The \switchesFrames\ frames through the thin filter before the run and the \switchesFrames\
+    The \thickFilterFrames\ frames through the thin filter before the run and the \thickFilterFrames\
     after it, less the frames of the run beside them over what the spare passes of the \EUV, are
-    the leak with the whole Sun up and nothing setting (Figure~\ref{fig:switches}).
-    The frames are compared in level~0, less the dark of the camera, the mean of \switchesClosed\
+    the leak with the whole Sun up and nothing setting (Figure~\ref{fig:thickFilter}).
+    The frames are compared in level~0, less the dark of the camera, the mean of \thickFilterClosed\
     frames it took with its shutter closed that week, each over the flat field of its filter, so
-    that the \EUV\ cancels; the spare passes \switchesTransmission\ of it, by the fine structure
+    that the \EUV\ cancels; the spare passes \thickFilterTransmission\ of it, by the fine structure
     of the active regions, which the leak lacks.
     The two ends of the run, an hour and a half apart, give the same leak to within
-    \switchesEnds.
-    At disk center the leak is \switchesCenter, \switchesShare\ of the signal there, and
-    \switchesCenterRatio\ of the leak of the last eclipse carried on at its doubling time; the
+    \thickFilterEnds.
+    At disk center the leak is \thickFilterCenter, \thickFilterShare\ of the signal there, and
+    \thickFilterCenterRatio\ of the leak of the last eclipse carried on at its doubling time; the
     rest is what the spare passes of the leak, or the eclipses reading high.
-    A disk darkened toward the limb, with a coefficient of \switchesLimbDarkening, through a \PSF\
+    A disk darkened toward the limb, with a coefficient of \thickFilterLimbDarkening, through a \PSF\
     of the kind fit to the eclipses (Section~\ref{sec:EarthEclipses}) follows it out to
-    \switchesExtent, with \switchesWingShare\ of its light in a wing \switchesWingWidth\ wide,
+    \thickFilterExtent, with \thickFilterWingShare\ of its light in a wing \thickFilterWingWidth\ wide,
     where the eclipses give \eclipsesWingShare\ and \eclipsesWingWidth.
     \roy{The width trades off against what the spare passes of the \EUV, since the corona is bright
     just beyond the limb, and against how far out the disk is fit; give both an uncertainty.}
-    Just beyond the limb the leak is \switchesWing\ of what it is at disk center, and farther out
-    it varies by \switchesAround\ around the Sun, where the corona varies by \switchesAroundEUV.
+    Just beyond the limb the leak is \thickFilterWing\ of what it is at disk center, and farther out
+    it varies by \thickFilterAround\ around the Sun, where the corona varies by \thickFilterAroundEUV.
     The leak is not seen through the flat field as the \EUV\ is.
-    It carries $\switchesTexture \pm \switchesTextureError$ of the fine structure of the flat
-    field, and beyond the limb, where the flat field steps up by \switchesFlatStep, it does not
+    It carries $\thickFilterTexture \pm \thickFilterTextureError$ of the fine structure of the flat
+    field, and beyond the limb, where the flat field steps up by \thickFilterFlatStep, it does not
     rise with it; the fit to the eclipses, which multiplies the leak by the flat field, is
-    \switchesWingExcess\ too bright there for its disk center.
-    It has a pattern of its own across the detector, \switchesWest\ brighter than a round disk
-    toward the west and \switchesEast\ fainter toward the east, with a step where two amplifiers
-    meet (Figure~\ref{fig:switches}, top right).
-    At the edge of the field of the telescope it falls by \switchesEdgeDrop, to
-    \switchesEdgeOutside, and fades to \switchesCorner\ in the corners of the detector, where the
-    wing of the fit to the eclipses has \switchesCornerExpected.
+    \thickFilterWingExcess\ too bright there for its disk center.
+    It has a pattern of its own across the detector, \thickFilterWest\ brighter than a round disk
+    toward the west and \thickFilterEast\ fainter toward the east, with a step where two amplifiers
+    meet (Figure~\ref{fig:thickFilter}, top right).
+    At the edge of the field of the telescope it falls by \thickFilterEdgeDrop, to
+    \thickFilterEdgeOutside, and fades to \thickFilterCorner\ in the corners of the detector, where the
+    wing of the fit to the eclipses has \thickFilterCornerExpected.
     \roy{Give the fit to the eclipses the shape of the leak measured here, its own pattern across
     the detector in place of the flat field and the edge of the field, and check against the
     plateaus of the eclipses that the pattern holds over the years.}
@@ -114,6 +114,6 @@ def checks() -> aastex.Section:
     What the noise says, and cannot say, about the 131, 171, 193, 211, and 335\,\AA\ channels.
 \end{outline}""")
     result.append(aia_94_leak_paper.figures.filters())
-    result.append(aia_94_leak_paper.figures.switches())
+    result.append(aia_94_leak_paper.figures.thick_filter())
     result.append(aia_94_leak_paper.figures.entrance())
     return result

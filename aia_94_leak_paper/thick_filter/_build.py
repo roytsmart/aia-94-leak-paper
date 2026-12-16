@@ -1,6 +1,6 @@
 """
-Build the archive of the frames of 94 Å around its switches between its
-focal-plane filters on 2026 December 3 from the AIA level-1 images at JSOC.
+Build the archive of the run of 94 Å through its thick focal-plane filter on
+2026 December 3 from the AIA level-1 images at JSOC.
 
 That day the channel observed through its thick focal-plane filter for an
 hour and a half, while 304 Å, which shares its filter wheel, stayed on its
@@ -49,7 +49,7 @@ the run and the first of the run, and the last of the run and the first
 through the thin filter after it.
 """
 
-filename: str = "aia94-switches.fits"
+filename: str = "aia94-thick-filter.fits"
 """The file the archive is written to and published as."""
 
 _channel = 94

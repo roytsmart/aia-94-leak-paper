@@ -10,21 +10,21 @@ import aia_94_leak_paper
 
 __all__ = [
     "ring_around",
-    "switches",
+    "thick_filter",
 ]
 
 ring_around: tuple[float, float] = (1.2, 1.4)
 """The ring the leak and the EUV are followed around the Sun in, in solar radii."""
 
 
-def switches() -> aastex.FigureStar:
+def thick_filter() -> aastex.FigureStar:
     """
     The leak with the whole Sun up, from the frames through the thin
     focal-plane filter less those through the thick one beside them: its
     image, its pattern across the detector, and its profiles against the
     model of the eclipses.
     """
-    module = aia_94_leak_paper.switches
+    module = aia_94_leak_paper.thick_filter
     rate = u.DN / u.s
     axes = ("y", "x")
     image = module.leak()
@@ -222,14 +222,14 @@ def switches() -> aastex.FigureStar:
         ax.tick_params(labelsize=7)
 
     lo, hi = ring_around
-    figure = aastex.FigureStar("fig:switches", position="!htb")
+    figure = aastex.FigureStar("fig:thickFilter", position="!htb")
     figure.append(aastex.NoEscape(r"\centering"))
     figure.add_fig(fig, width=aastex.NoEscape(r"\textwidth"))
     figure.add_caption(
         aastex.NoEscape(rf"""
-The leak with the whole Sun up, on \switchesDate: the \switchesFrames\ frames through the thin
-focal-plane filter before a run through the thick one and the \switchesFrames\ after it, less the
-frames of the run beside them over the \switchesTransmission\ of the \EUV\ the thick filter passes,
+The leak with the whole Sun up, on \thickFilterDate: the \thickFilterFrames\ frames through the thin
+focal-plane filter before a run through the thick one and the \thickFilterFrames\ after it, less the
+frames of the run beside them over the \thickFilterTransmission\ of the \EUV\ the thick filter passes,
 in level~0, averaged over $16 \times 16$ pixels.
 Top left and middle: the leak, and the same stretched to its wing; the dotted circle is the limb
 and the dashed one the edge of the field of the telescope.

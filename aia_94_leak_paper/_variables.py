@@ -112,44 +112,44 @@ def variables() -> list[aastex.Variable]:
     # there, relative to disk center, the fit to the eclipses is; how the two
     # ends of the run differ; and how it meets the flat field, the detector,
     # and the edge of the field
-    switches = aia_94_leak_paper.switches
-    whole = switches.leak()
-    whole_disk = switches.disk()
-    whole_expected = switches.expected()
-    whole_archive = switches.load()
-    whole_center = switches.ring(whole.detector, 0, 0.1)
-    whole_euv = switches.ring(whole.euv, 0, 0.1)
-    whole_wing = switches.ring(whole.detector, *switches.wing)
-    whole_ratio = (whole_center / switches.ring(whole_expected.image, 0, 0.1)).to_value(
-        u.one
-    )
+    thick_filter = aia_94_leak_paper.thick_filter
+    whole = thick_filter.leak()
+    whole_disk = thick_filter.disk()
+    whole_expected = thick_filter.expected()
+    whole_archive = thick_filter.load()
+    whole_center = thick_filter.ring(whole.detector, 0, 0.1)
+    whole_euv = thick_filter.ring(whole.euv, 0, 0.1)
+    whole_wing = thick_filter.ring(whole.detector, *thick_filter.wing)
+    whole_ratio = (
+        whole_center / thick_filter.ring(whole_expected.image, 0, 0.1)
+    ).to_value(u.one)
     # the wing over disk center, as the eclipses expect it over as it is
     whole_excess = (
-        switches.ring(whole_expected.image, *switches.wing) / whole_wing
+        thick_filter.ring(whole_expected.image, *thick_filter.wing) / whole_wing
     ).to_value(u.one) * whole_ratio - 1
-    rings = [(lo, lo + 0.1) for lo in np.arange(0, 0.85, 0.1)] + [switches.wing]
+    rings = [(lo, lo + 0.1) for lo in np.arange(0, 0.85, 0.1)] + [thick_filter.wing]
     whole_ends = max(
         abs(
             (
-                switches.ring(switches.leak("START").detector, *ring)
-                / switches.ring(switches.leak("END").detector, *ring)
+                thick_filter.ring(thick_filter.leak("START").detector, *ring)
+                / thick_filter.ring(thick_filter.leak("END").detector, *ring)
             ).to_value(u.one)
             - 1
         )
         for ring in rings
     )
     around = {
-        name: switches.around(a, *aia_94_leak_paper.figures.ring_around)[1]
+        name: thick_filter.around(a, *aia_94_leak_paper.figures.ring_around)[1]
         for name, a in {"leak": whole.detector, "euv": whole.euv}.items()
     }
     around = {name: (a.std() / a.mean()).to_value(u.one) for name, a in around.items()}
-    texture, texture_error = switches.texture()
+    texture, texture_error = thick_filter.texture()
     flat_step = [
-        switches.ring(whole_archive.flats["THIN"], lo, hi)
-        for lo, hi in itertools.pairwise(switches.step)
+        thick_filter.ring(whole_archive.flats["THIN"], lo, hi)
+        for lo, hi in itertools.pairwise(thick_filter.step)
     ]
-    response = switches.response()
-    whole_edge = switches.edge(whole.detector)
+    response = thick_filter.response()
+    whole_edge = thick_filter.edge(whole.detector)
     entrance = aia_94_leak_paper.entrance
     monitor = entrance.load()
     bright = entrance.brightness(monitor)
@@ -337,48 +337,50 @@ def variables() -> list[aastex.Variable]:
         # and how many with the shutter closed, how much of the EUV the thick
         # filter passes, and how nearly the two ends of the run agree
         aastex.Variable(
-            name="switchesDate",
+            name="thickFilterDate",
             value=aastex.NoEscape(
-                f"{switches.date:%Y} {switches.date:%B} {switches.date.day}"
+                f"{thick_filter.date:%Y} {thick_filter.date:%B} {thick_filter.date.day}"
             ),
         ),
-        aastex.Variable(name="switchesFrames", value=switches.frames),
+        aastex.Variable(name="thickFilterFrames", value=thick_filter.frames),
         aastex.Variable(
-            name="switchesClosed", value=whole_archive.closed.shape["time"]
+            name="thickFilterClosed", value=whole_archive.closed.shape["time"]
         ),
         aastex.Variable(
-            name="switchesTransmission",
+            name="thickFilterTransmission",
             value=aastex.NoEscape(
-                rf"\ensuremath{{{_figures(switches.transmission())}}}"
+                rf"\ensuremath{{{_figures(thick_filter.transmission())}}}"
             ),
         ),
-        aastex.Variable(name="switchesEnds", value=_percent(whole_ends)),
+        aastex.Variable(name="thickFilterEnds", value=_percent(whole_ends)),
         # the leak at disk center, its share of the signal there, and what it
         # is of the leak the eclipses expect that day
-        aastex.Variable(name="switchesCenter", value=_measured(whole_center)),
+        aastex.Variable(name="thickFilterCenter", value=_measured(whole_center)),
         aastex.Variable(
-            name="switchesShare",
+            name="thickFilterShare",
             value=_percent((whole_center / (whole_center + whole_euv)).to_value(u.one)),
         ),
-        aastex.Variable(name="switchesCenterRatio", value=_percent(whole_ratio)),
+        aastex.Variable(name="thickFilterCenterRatio", value=_percent(whole_ratio)),
         # the disk through a point spread function fit to it: how far out it
         # is fit, its limb darkening, and the share and the width of its
         # wing, with those of the eclipses; the width only to one figure, since
         # it moves by a tenth of a radius with how much of the EUV the thick
         # filter passes and with how far out the disk is fit
         aastex.Variable(
-            name="switchesExtent",
-            value=aastex.NoEscape(rf"\ensuremath{{{switches.extent:g}\,R_\odot}}"),
+            name="thickFilterExtent",
+            value=aastex.NoEscape(rf"\ensuremath{{{thick_filter.extent:g}\,R_\odot}}"),
         ),
         aastex.Variable(
-            name="switchesLimbDarkening",
+            name="thickFilterLimbDarkening",
             value=aastex.NoEscape(
                 rf"\ensuremath{{{_figures(whole_disk.limb_darkening)}}}"
             ),
         ),
-        aastex.Variable(name="switchesWingShare", value=_percent(whole_disk.psf.eta)),
         aastex.Variable(
-            name="switchesWingWidth",
+            name="thickFilterWingShare", value=_percent(whole_disk.psf.eta)
+        ),
+        aastex.Variable(
+            name="thickFilterWingWidth",
             value=aastex.NoEscape(
                 rf"\ensuremath{{{_figures(whole_disk.psf.sigma, digits=1)}\,R_\odot}}"
             ),
@@ -394,51 +396,55 @@ def variables() -> list[aastex.Variable]:
         # the EUV vary around the Sun, and how much brighter the fit to the
         # eclipses is there, relative to disk center
         aastex.Variable(
-            name="switchesWing",
+            name="thickFilterWing",
             value=_percent((whole_wing / whole_center).to_value(u.one)),
         ),
-        aastex.Variable(name="switchesAround", value=_percent(around["leak"])),
-        aastex.Variable(name="switchesAroundEUV", value=_percent(around["euv"])),
-        aastex.Variable(name="switchesWingExcess", value=_percent(whole_excess)),
+        aastex.Variable(name="thickFilterAround", value=_percent(around["leak"])),
+        aastex.Variable(name="thickFilterAroundEUV", value=_percent(around["euv"])),
+        aastex.Variable(name="thickFilterWingExcess", value=_percent(whole_excess)),
         # how much of the fine structure of the flat field it carries, and by
         # how much the flat field steps up beyond the limb
         aastex.Variable(
-            name="switchesTexture",
+            name="thickFilterTexture",
             value=aastex.NoEscape(rf"\ensuremath{{{texture:.2f}}}"),
         ),
         aastex.Variable(
-            name="switchesTextureError",
+            name="thickFilterTextureError",
             value=aastex.NoEscape(rf"\ensuremath{{{texture_error:.2f}}}"),
         ),
         aastex.Variable(
-            name="switchesFlatStep", value=_percent(flat_step[1] / flat_step[0] - 1)
+            name="thickFilterFlatStep", value=_percent(flat_step[1] / flat_step[0] - 1)
         ),
         # its pattern across the detector: how much brighter than a round
         # disk toward the west, and fainter toward the east
         aastex.Variable(
-            name="switchesWest",
-            value=_percent(switches.ring(response, *switches.pattern, "west") - 1),
+            name="thickFilterWest",
+            value=_percent(
+                thick_filter.ring(response, *thick_filter.pattern, "west") - 1
+            ),
         ),
         aastex.Variable(
-            name="switchesEast",
-            value=_percent(1 - switches.ring(response, *switches.pattern, "east")),
+            name="thickFilterEast",
+            value=_percent(
+                1 - thick_filter.ring(response, *thick_filter.pattern, "east")
+            ),
         ),
         # how much it falls at the edge of the field, what it is just beyond
         # it and far beyond it in the corners of the detector, and what the
         # fit to the eclipses has there
         aastex.Variable(
-            name="switchesEdgeDrop",
+            name="thickFilterEdgeDrop",
             value=_percent(1 - (whole_edge[1] / whole_edge[0]).to_value(u.one)),
         ),
         aastex.Variable(
-            name="switchesEdgeOutside", value=_measured(whole_edge[1].to(rate))
+            name="thickFilterEdgeOutside", value=_measured(whole_edge[1].to(rate))
         ),
         aastex.Variable(
-            name="switchesCorner", value=_measured(whole_edge[2].to(rate), digits=1)
+            name="thickFilterCorner", value=_measured(whole_edge[2].to(rate), digits=1)
         ),
         aastex.Variable(
-            name="switchesCornerExpected",
-            value=_measured(switches.edge(whole_expected.image)[2].to(rate)),
+            name="thickFilterCornerExpected",
+            value=_measured(thick_filter.edge(whole_expected.image)[2].to(rate)),
         ),
         # the images without a focal-plane filter: the month of the first, the
         # ring they are compared with the leak in, and how much they have
