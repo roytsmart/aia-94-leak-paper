@@ -55,32 +55,45 @@ def checks() -> aastex.Section:
     that the \EUV\ cancels; the spare passes \thickFilterTransmission\ of it, by the fine structure
     of the active regions, which the leak lacks.
     The two ends of the run, an hour and a half apart, give the same leak to within
-    \thickFilterEnds.
+    \thickFilterEnds\ in whole rings about disk center.
+    In a single quadrant of the wing they differ by up to \thickFilterEndsQuadrant, as a drift of
+    \thickFilterDrift\ in its offset between the frames through the two filters would make them.
     At disk center the leak is \thickFilterCenter, \thickFilterShare\ of the signal there, and
     \thickFilterCenterRatio\ of the leak of the last eclipse carried on at its doubling time; the
     rest is what the spare passes of the leak, or the eclipses reading high.
     A disk darkened toward the limb, with a coefficient of \thickFilterLimbDarkening, through a \PSF\
     of the kind fit to the eclipses (Section~\ref{sec:EarthEclipses}) follows it out to
-    \thickFilterExtent, with \thickFilterWingShare\ of its light in a wing \thickFilterWingWidth\ wide,
-    where the eclipses give \eclipsesWingShare\ and \eclipsesWingWidth.
+    \thickFilterExtent, with \thickFilterWingShare\ of its light in a wing
+    \thickFilterWingWidth\ wide, where the eclipses give \eclipsesWingShare\ and \eclipsesWingWidth.
     \roy{The width trades off against what the spare passes of the \EUV, since the corona is bright
     just beyond the limb, and against how far out the disk is fit; give both an uncertainty.}
     Just beyond the limb the leak is \thickFilterWing\ of what it is at disk center, and farther out
-    it varies by \thickFilterAround\ around the Sun, where the corona varies by \thickFilterAroundEUV.
+    it varies by \thickFilterAround\ around the Sun, not much more than the two ends differ in a
+    quadrant, where the corona varies by \thickFilterAroundEUV.
     The leak is not seen through the flat field as the \EUV\ is.
     It carries $\thickFilterTexture \pm \thickFilterTextureError$ of the fine structure of the flat
-    field, and beyond the limb, where the flat field steps up by \thickFilterFlatStep, it does not
-    rise with it; the fit to the eclipses, which multiplies the leak by the flat field, is
+    field, by the scatter among the quadrants.
+    Beyond the limb, where the flat field steps up by \thickFilterFlatStep, it does not rise with
+    it; the fit to the eclipses, which multiplies the leak by the flat field, is
     \thickFilterWingExcess\ too bright there for its disk center.
-    It has a pattern of its own across the detector, \thickFilterWest\ brighter than a round disk
-    toward the west and \thickFilterEast\ fainter toward the east, with a step where two amplifiers
-    meet (Figure~\ref{fig:thickFilter}, top right).
+    It has a pattern of its own (Figure~\ref{fig:thickFilter}, top right), with a step where two
+    amplifiers meet: the disk is \thickFilterWest\ brighter than a round one toward the west and
+    \thickFilterEast\ fainter toward the east.
+    The pattern turns over at the limb, at both ends of the run.
+    Just beyond it the leak is \thickFilterWestBeyond\ fainter toward the west and
+    \thickFilterEastBeyond\ brighter toward the east, so the pattern is not how the detector
+    answers light, which would carry on across the limb.
+    \roy{The pattern turns over by less in the bins where the corona is faintest; find how
+    much of it is \EUV\ left over beside the active regions at the limb.}
     At the edge of the field of the telescope it falls by \thickFilterEdgeDrop, to
-    \thickFilterEdgeOutside, and fades to \thickFilterCorner\ in the corners of the detector, where the
-    wing of the fit to the eclipses has \thickFilterCornerExpected.
-    \roy{Give the fit to the eclipses the shape of the leak measured here, its own pattern across
-    the detector in place of the flat field and the edge of the field, and check against the
-    plateaus of the eclipses that the pattern holds over the years.}
+    \thickFilterEdgeOutside, and fades in the corners of the detector to \thickFilterCorner, which
+    the drift of the offsets leaves hardly measured, and to no more than \thickFilterCornerMax\ in
+    any of them at either end of the run, where the wing of the fit to the eclipses has
+    \thickFilterCornerExpected.
+    \roy{Give the fit to the eclipses the shape of the leak measured here, with the edge of the
+    field and without the flat field. The pattern cannot take the place of the flat field as it
+    is, since no one map times the disk and its wing turns over at the limb: find what makes it,
+    and check against the plateaus of the eclipses that it holds over the years.}
     \roy{The size of the leak here rests on how much of it the spare passes; bound that with a
     run through the spare during an eclipse.}
 \item \textbf{The entrance filters.}

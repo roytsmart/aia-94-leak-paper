@@ -33,7 +33,8 @@ The leak is measured four independent ways, and each gets its own section:
   less those through the thick one beside them at each end of the run of
   2026-12-03 (its wing, its edge at the edge of the field, and its own
   pattern across the detector: it is not seen through the flat field as the
-  EUV is);
+  EUV is, and its pattern turns over at the limb, so no one map times the
+  whole leak stands in for the flat field);
   the images AIA takes without a focal-plane
   filter (`304_OPEN`, monitoring the visible light through the entrance
   filters) grow with it, at a constant ratio since 2019; the 304 Å channel

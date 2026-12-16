@@ -138,6 +138,27 @@ def variables() -> list[aastex.Variable]:
         )
         for ring in rings
     )
+    # the same in each quadrant of the wing, where what the whole rings
+    # average away shows, and in the corners beyond the edge of the field
+    whole_both = [thick_filter.leak(end).detector for end in thick_filter.ends]
+    whole_start, whole_end = (
+        u.Quantity(
+            [
+                thick_filter.ring(image, *ring, quadrant=q)
+                for ring in [thick_filter.wing, aia_94_leak_paper.figures.ring_around]
+                for q in range(4)
+            ]
+        )
+        for image in whole_both
+    )
+    whole_ends_quadrant = np.abs(whole_start / whole_end - 1).max().to_value(u.one)
+    whole_exposure = whole_archive.exposures["START_THIN"].ndarray[0]
+    whole_drift = (np.abs(whole_start - whole_end).max() * whole_exposure).to(u.DN)
+    whole_corner_max = max(
+        thick_filter.edge(image, quadrant=q)[2]
+        for image in whole_both
+        for q in range(4)
+    )
     around = {
         name: thick_filter.around(a, *aia_94_leak_paper.figures.ring_around)[1]
         for name, a in {"leak": whole.detector, "euv": whole.euv}.items()
@@ -335,7 +356,9 @@ def variables() -> list[aastex.Variable]:
         # the leak with the whole Sun up: the day of the run through the thick
         # filter, how many frames are kept on each side of each of its ends
         # and how many with the shutter closed, how much of the EUV the thick
-        # filter passes, and how nearly the two ends of the run agree
+        # filter passes, and how nearly the two ends of the run agree: in
+        # whole rings, in a quadrant of the wing, and the drift of the offset
+        # of a quadrant that would make the difference there
         aastex.Variable(
             name="thickFilterDate",
             value=aastex.NoEscape(
@@ -353,6 +376,12 @@ def variables() -> list[aastex.Variable]:
             ),
         ),
         aastex.Variable(name="thickFilterEnds", value=_percent(whole_ends)),
+        aastex.Variable(
+            name="thickFilterEndsQuadrant", value=_percent(whole_ends_quadrant)
+        ),
+        aastex.Variable(
+            name="thickFilterDrift", value=_measured(whole_drift, digits=1)
+        ),
         # the leak at disk center, its share of the signal there, and what it
         # is of the leak the eclipses expect that day
         aastex.Variable(name="thickFilterCenter", value=_measured(whole_center)),
@@ -416,7 +445,9 @@ def variables() -> list[aastex.Variable]:
             name="thickFilterFlatStep", value=_percent(flat_step[1] / flat_step[0] - 1)
         ),
         # its pattern across the detector: how much brighter than a round
-        # disk toward the west, and fainter toward the east
+        # disk the disk is toward the west, and fainter toward the east, and
+        # how much fainter it is toward the west just beyond the limb, and
+        # brighter toward the east
         aastex.Variable(
             name="thickFilterWest",
             value=_percent(
@@ -429,9 +460,22 @@ def variables() -> list[aastex.Variable]:
                 1 - thick_filter.ring(response, *thick_filter.pattern, "east")
             ),
         ),
+        aastex.Variable(
+            name="thickFilterWestBeyond",
+            value=_percent(
+                1 - thick_filter.ring(response, *thick_filter.pattern_wing, "west")
+            ),
+        ),
+        aastex.Variable(
+            name="thickFilterEastBeyond",
+            value=_percent(
+                thick_filter.ring(response, *thick_filter.pattern_wing, "east") - 1
+            ),
+        ),
         # how much it falls at the edge of the field, what it is just beyond
-        # it and far beyond it in the corners of the detector, and what the
-        # fit to the eclipses has there
+        # it and far beyond it in the corners of the detector, the most it is
+        # in any of them at either end of the run, and what the fit to the
+        # eclipses has there
         aastex.Variable(
             name="thickFilterEdgeDrop",
             value=_percent(1 - (whole_edge[1] / whole_edge[0]).to_value(u.one)),
@@ -441,6 +485,9 @@ def variables() -> list[aastex.Variable]:
         ),
         aastex.Variable(
             name="thickFilterCorner", value=_measured(whole_edge[2].to(rate), digits=1)
+        ),
+        aastex.Variable(
+            name="thickFilterCornerMax", value=_measured(whole_corner_max.to(rate))
         ),
         aastex.Variable(
             name="thickFilterCornerExpected",

@@ -11,9 +11,10 @@ eclipses = aia_94_leak_paper.eclipses
 rate = u.DN / u.s
 
 
-def ring(image, inner, outer, sector=None) -> float:
+def ring(image, inner, outer, sector=None, quadrant=None) -> float:
     """The median of an image in a ring, as a number: per second for an image of the leak."""
-    return float(u.Quantity(thick_filter.ring(image, inner, outer, sector)).value)
+    value = thick_filter.ring(image, inner, outer, sector, quadrant)
+    return float(u.Quantity(value).value)
 
 
 def test_load():
@@ -94,6 +95,20 @@ def test_leak_ends(inner, outer):
     assert start == pytest.approx(end, rel=0.02)
 
 
+@pytest.mark.parametrize("quadrant", range(4))
+@pytest.mark.parametrize("inner, outer", [(0, 0.3), (0.3, 0.9), (1.05, 1.15)])
+def test_leak_ends_quadrant(inner, outer, quadrant):
+    # in a quadrant they differ by the drift of its offset between the frames
+    # through the two filters, some hundredths of a DN in a frame, as much on
+    # the disk as beyond it
+    start, end = (
+        ring(thick_filter.leak(e).detector, inner, outer, quadrant=quadrant)
+        for e in thick_filter.ends
+    )
+    exposure = thick_filter.load().exposures["START_THIN"].ndarray[0].to_value(u.s)
+    assert abs(start - end) * exposure < 0.04
+
+
 def test_leak_smooth_around_the_sun():
     # beyond the limb the leak is nearly the same all the way round, where
     # the corona is not
@@ -161,11 +176,30 @@ def test_response():
     assert spread((ratio / values)[disk]) < 0.5 * spread(ratio[disk])
 
 
+@pytest.mark.parametrize("end", thick_filter.ends)
+def test_pattern_turns_over_at_the_limb(end):
+    # just inside the limb the west is brighter than the east, and just
+    # beyond it the east is brighter than the west, at each end of the run,
+    # so no one map across the detector times the disk and its wing is the leak
+    image = thick_filter.leak(end).detector
+    inside = ring(image, 0.9, 0.97, "east") / ring(image, 0.9, 0.97, "west")
+    beyond, response = (
+        ring(a, *thick_filter.pattern_wing, "east")
+        / ring(a, *thick_filter.pattern_wing, "west")
+        for a in (image, thick_filter.response())
+    )
+    assert inside < 0.85
+    assert beyond > 1.1
+    # smoothing keeps the two sides of the limb apart
+    assert response > 1.1
+
+
 def test_texture():
     # the leak carries little of the fine structure of the flat field
-    share, error = thick_filter.texture()
-    assert error < 0.05
+    share, spread = thick_filter.texture()
     assert 0 < share < 0.4
+    # the quadrants scatter by more than the regression over all of them says
+    assert 0.02 < spread < 0.1
 
 
 @pytest.mark.parametrize("sector", ["east", "west", "north", "south"])
@@ -192,6 +226,13 @@ def test_edge():
     inside, outside, far = thick_filter.edge(image.detector)
     # the leak falls at the edge of the field, though not to nothing
     assert 0 * rate < far < outside < 0.8 * inside
+    # and in no corner, at either end of the run, is it near what the fit to
+    # the eclipses has there
+    expected = thick_filter.edge(thick_filter.expected().image)[2]
+    for end in thick_filter.ends:
+        for q in range(4):
+            corner = thick_filter.edge(thick_filter.leak(end).detector, quadrant=q)[2]
+            assert abs(corner) < 0.25 * expected
     # the EUV all but ends there
     inside, outside, far = thick_filter.edge(image.euv)
     assert outside < 0.2 * inside

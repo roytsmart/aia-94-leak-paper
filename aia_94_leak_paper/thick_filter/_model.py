@@ -63,6 +63,7 @@ __all__ = [
     "leak",
     "limb",
     "pattern",
+    "pattern_wing",
     "response",
     "ring",
     "smoothing",
@@ -104,7 +105,13 @@ steps up, in solar radii.
 """
 
 pattern: tuple[float, float] = (0.3, 0.9)
-"""The ring the pattern of the leak across the detector is measured in, in solar radii."""
+"""The ring on the disk the pattern of the leak is measured in, in solar radii."""
+
+pattern_wing: tuple[float, float] = (1.0 + limb, 1.1)
+"""
+The ring just beyond the limb the pattern of the leak is measured in, in
+solar radii: it is not the pattern on the disk carried on.
+"""
 
 _near = (20 * u.pix, 60 * u.pix)
 """How far from the edge of the field the annuli just inside and just outside it lie."""
@@ -360,7 +367,11 @@ def _steady() -> np.ndarray:
 
 
 def ring(
-    image: na.ScalarArray, inner: float, outer: float, sector: None | str = None
+    image: na.ScalarArray,
+    inner: float,
+    outer: float,
+    sector: None | str = None,
+    quadrant: None | int = None,
 ) -> float | u.Quantity:
     """
     The median of an image of :func:`leak` in a ring about the center of the
@@ -377,12 +388,18 @@ def ring(
     sector
         The quarter of the ring to keep, ``east``, ``west``, ``north``, or
         ``south`` on the detector, all of it if :obj:`None`.
+    quadrant
+        The quadrant of the detector to keep
+        (:attr:`aia_94_leak_paper.thick_filter.Run.quadrant`), all of them if
+        :obj:`None`.
     """
-    r, angle, *_ = _grid()
+    r, angle, _, quadrants = _grid()
     where = (r >= inner) & (r < outer) & _inside_field()
     if sector is not None:
         toward = {"west": 0, "north": 90, "east": 180, "south": -90}[sector]
         where &= np.abs((angle - toward + 180) % 360 - 180) < 45
+    if quadrant is not None:
+        where &= quadrants == quadrant
     return np.median(image.ndarray_aligned(_axes)[where])
 
 
@@ -418,7 +435,10 @@ def around(
 
 
 def annulus(
-    image: na.ScalarArray, inner: u.Quantity, outer: u.Quantity
+    image: na.ScalarArray,
+    inner: u.Quantity,
+    outer: u.Quantity,
+    quadrant: None | int = None,
 ) -> float | u.Quantity:
     """
     The median of an image of :func:`leak` in an annulus about the center of
@@ -433,13 +453,19 @@ def annulus(
         The inner radius of the annulus, in pixels.
     outer
         Its outer radius.
+    quadrant
+        The quadrant of the detector to keep, as in :func:`ring`.
     """
-    *_, distance, _ = _grid()
+    *_, distance, quadrants = _grid()
     where = (distance >= inner.to_value(u.pix)) & (distance < outer.to_value(u.pix))
+    if quadrant is not None:
+        where &= quadrants == quadrant
     return np.median(image.ndarray_aligned(_axes)[where])
 
 
-def edge(image: na.ScalarArray) -> tuple[u.Quantity, u.Quantity, u.Quantity]:
+def edge(
+    image: na.ScalarArray, quadrant: None | int = None
+) -> tuple[u.Quantity, u.Quantity, u.Quantity]:
     """
     The median of an image of :func:`leak` just inside the edge of the field
     of the telescope, just outside it, and far beyond it in the corners of
@@ -449,14 +475,16 @@ def edge(image: na.ScalarArray) -> tuple[u.Quantity, u.Quantity, u.Quantity]:
     ----------
     image
         The image, with the axes ``y`` and ``x``.
+    quadrant
+        The quadrant of the detector to keep, as in :func:`ring`.
     """
     radius = _run().edge
     reach = _run().distance.max().ndarray
     lo, hi = _near
     return (
-        u.Quantity(annulus(image, radius - hi, radius - lo)),
-        u.Quantity(annulus(image, radius + lo, radius + hi)),
-        u.Quantity(annulus(image, radius + _far, reach + 1 * u.pix)),
+        u.Quantity(annulus(image, radius - hi, radius - lo, quadrant)),
+        u.Quantity(annulus(image, radius + lo, radius + hi, quadrant)),
+        u.Quantity(annulus(image, radius + _far, reach + 1 * u.pix, quadrant)),
     )
 
 
@@ -561,16 +589,22 @@ def expected() -> Disk:
 @functools.cache
 def response() -> na.ScalarArray:
     """
-    How the detector answers the leak across the field: the leak over the
-    round disk fit to it (:func:`disk`), smoothed.
+    The pattern of the leak across the field: the leak over the round disk
+    fit to it (:func:`disk`), smoothed.
 
     The photosphere is the same all the way round, so what is left once the
     round disk is divided out is the instrument: the gain of the amplifier
     of each quadrant, and the pattern of the leak across the field. The
-    ratio is smoothed with a Gaussian of :data:`smoothing` bins, within each
-    quadrant so that the steps between the amplifiers stay sharp, over the
+    ratio is smoothed with a Gaussian of :data:`smoothing` bins over the
     bins where the two ends of the run agree and that are away from the limb
-    (:data:`limb`). Beyond the edge of the field it is not defined.
+    (:data:`limb`), within each quadrant and on each side of the limb, so
+    that the steps between the amplifiers and at the limb stay sharp. Beyond
+    the edge of the field it is not defined.
+
+    It is not how the detector answers light, to multiply a model of the
+    leak by: that would carry on across the limb, and this does not. The
+    west of the disk is brighter than the east, and just beyond the limb the
+    east is brighter than the west.
     """
     data = leak().detector.ndarray_aligned(_axes).to_value(u.DN / u.s)
     model = disk().image.ndarray_aligned(_axes).to_value(u.DN / u.s)
@@ -579,8 +613,8 @@ def response() -> na.ScalarArray:
     good = field & _steady() & (np.abs(r - 1) > limb)
     ratio = np.where(good, data / model, 0.0)
     result = np.full(data.shape, np.nan)
-    for q in range(4):
-        part = quadrant == q
+    for q, on_disk in itertools.product(range(4), (True, False)):
+        part = (quadrant == q) & ((r < 1) == on_disk)
         total = scipy.ndimage.gaussian_filter(np.where(part, ratio, 0.0), smoothing)
         weight = scipy.ndimage.gaussian_filter((good & part).astype(float), smoothing)
         with np.errstate(invalid="ignore", divide="ignore"):
@@ -590,9 +624,11 @@ def response() -> na.ScalarArray:
 
 def texture() -> tuple[float, float]:
     """
-    How much of the fine structure of the flat field the leak carries, and
-    the standard error of it: one if the leak is seen through the flat field
-    as the EUV is, none if it is not.
+    How much of the fine structure of the flat field the leak carries: one
+    if the leak is seen through the flat field as the EUV is, none if it is
+    not. With it, its standard deviation among the quadrants of the detector,
+    each measured alone, which is several times the standard error of the
+    regression.
 
     In level 1 the leak is divided by the flat field, so what it does not
     carry of the flat field shows there inverted. The fine structure of the
@@ -604,17 +640,19 @@ def texture() -> tuple[float, float]:
     plus the slope.
     """
     image = leak()
-    r, *_ = _grid()
+    r, *_, quadrant = _grid()
     euv = image.euv.ndarray_aligned(_axes).to_value(u.DN / u.s)
     disk = (r < 0.9) & _smooth_leak()
-    where = disk & (euv < np.percentile(euv[disk], _quiet)) & _steady()
+    quiet = disk & (euv < np.percentile(euv[disk], _quiet)) & _steady()
 
     def fine(a: np.ndarray) -> np.ndarray:
-        return (a / scipy.ndimage.gaussian_filter(a, _fine) - 1)[where]
+        return a / scipy.ndimage.gaussian_filter(a, _fine) - 1
 
     flat = fine(_run().flats["THIN"].ndarray_aligned(_axes))
     level_1 = fine(image.level_1.ndarray_aligned(_axes).to_value(u.DN / u.s))
-    slope = np.sum(flat * level_1) / np.sum(flat**2)
-    residual = level_1 - slope * flat
-    error = np.sqrt(np.sum(residual**2) / (flat.size - 1) / np.sum(flat**2))
-    return float(1 + slope), float(error)
+
+    def share(where: np.ndarray) -> float:
+        return 1 + np.sum((flat * level_1)[where]) / np.sum((flat**2)[where])
+
+    spread = np.std([share(quiet & (quadrant == q)) for q in range(4)], ddof=1)
+    return float(share(quiet)), float(spread)

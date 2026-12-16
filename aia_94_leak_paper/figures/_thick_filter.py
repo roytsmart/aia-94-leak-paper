@@ -194,6 +194,11 @@ def thick_filter() -> aastex.FigureStar:
     ax = axs[1, 2]
     angle, wing = module.around(image.detector, *ring_around)
     _, euv = module.around(image.euv, *ring_around)
+    start, end = (
+        module.around(module.leak(e).detector, *ring_around)[1].to_value(rate)
+        for e in module.ends
+    )
+    ax.fill_between(angle, start, end, color="black", alpha=0.2, linewidth=0)
     ax.plot(
         angle,
         wing.to_value(rate),
@@ -234,13 +239,14 @@ in level~0, averaged over $16 \times 16$ pixels.
 Top left and middle: the leak, and the same stretched to its wing; the dotted circle is the limb
 and the dashed one the edge of the field of the telescope.
 The dark spots at the active regions are \EUV\ that changed between the frames.
-Top right: the leak over the round disk fit to it, smoothed within each quadrant of the detector.
+Top right: the leak over the round disk fit to it, smoothed within each quadrant of the detector
+and on each side of the limb.
 Bottom left: the median of the leak in rings about disk center, inside the field (points), the
 limb-darkened disk through a \PSF\ fit to it (red), and the fit to the eclipses carried to the day
 at its doubling time, which multiplies the leak by the flat field (dashed).
 Bottom middle: the same in annuli about the center of the field, across its edge (dashed line)
 into the corners of the detector, with the \EUV\ (gray).
 Bottom right: the leak and the \EUV\ around the Sun at {lo:g} to {hi:g}\,$R_\odot$, against the
-angle from the $x$ axis of the detector.""")
+angle from the $x$ axis of the detector; the band lies between the two ends of the run.""")
     )
     return figure
