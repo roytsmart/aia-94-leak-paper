@@ -23,10 +23,12 @@ level 1:
     \frac{L}{F_\text{thin}},
 
 the leak in level 1, and times :math:`F_\text{thin}` the leak on the
-detector, if the thick filter stops it (:math:`f` about 0;
-:func:`aia_94_leak_paper.filters.attenuation`). Whatever it passes scales
-the leak here and leaves its shape, so this measures the shape of the leak,
-and its size only as well as :math:`f` is known.
+detector, if the thick filter stops all of it. It stops nearly all:
+:math:`f` is about a twentieth (:func:`aia_94_leak_paper.filters.attenuation`).
+What it passes scales the leak here by :math:`1 - f / \tau` and leaves its
+shape, so this measures the shape of the leak, and its size only as well as
+:math:`f` is known. It is left as it is here, and put back where its size is
+compared with that of the eclipses.
 
 :math:`D` is the mean of the frames taken with the shutter closed on the
 days around the run, which holds what the dark of the pipeline lacks, and an
@@ -66,6 +68,7 @@ __all__ = [
     "pattern_wing",
     "response",
     "ring",
+    "signal",
     "smoothing",
     "step",
     "texture",
@@ -214,6 +217,30 @@ def _frames(end: str) -> dict[str, np.ndarray]:
         exposure = run.exposures[f"{end}_{side}"].ndarray.to_value(u.s)
         result[side] = (frames - offset[quadrant]) / flat / exposure[:, None, None]
     return result
+
+
+@functools.cache
+def signal(side: str, end: None | str = None) -> na.ScalarArray:
+    """
+    The light on the detector through one filter, in DN per frame, in bins
+    with the axes ``y`` and ``x``: the mean frame in level 0, less the dark
+    of the camera and the offset of each quadrant.
+
+    Parameters
+    ----------
+    side
+        The filter, ``THIN`` or ``THICK``.
+    end
+        One of :data:`ends`, or :obj:`None` for the mean of both.
+    """
+    run = _run()
+    flat = run.flats[side].ndarray_aligned(_axes)
+    images = []
+    for e in ends if end is None else (end,):
+        exposure = run.exposures[f"{e}_{side}"].ndarray.to_value(u.s)
+        frames = _frames(e)[side] * exposure[:, None, None]
+        images.append(frames.mean(axis=0) * flat)
+    return na.ScalarArray(np.mean(images, axis=0) * u.DN, axes=_axes)
 
 
 def _smooth_leak() -> np.ndarray:

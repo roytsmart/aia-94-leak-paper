@@ -53,12 +53,22 @@ def test_closed():
 
 def test_transmission():
     # the thick filter passes of the EUV about what its extra zirconium
-    # would, and what the frame of the day after the reset gave
+    # would, and what the structure of the whole corona gives
     tau = thick_filter.transmission()
     assert tau == pytest.approx(aia_94_leak_paper.filters.euv_table, rel=0.1)
     assert tau == pytest.approx(
         aia_94_leak_paper.filters.attenuation("eclipses").euv, rel=0.03
     )
+
+
+def test_signal():
+    # the light on the detector through each filter: the leak is what the thin
+    # one passes beyond the EUV
+    thin, thick = (thick_filter.signal(side) for side in ("THIN", "THICK"))
+    assert thin.axes == thick.axes == ("y", "x")
+    assert ring(thin, 0, 0.1) > 2 * ring(thick, 0, 0.1) > 0
+    both = [thick_filter.signal("THIN", end) for end in thick_filter.ends]
+    assert np.allclose((both[0] + both[1]).ndarray / 2, thin.ndarray)
 
 
 def test_leak():

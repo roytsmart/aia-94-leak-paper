@@ -34,6 +34,7 @@ __all__ = [
     "filename",
     "frames",
     "groups",
+    "records",
 ]
 
 date: datetime.date = datetime.date(2026, 12, 3)
@@ -101,6 +102,23 @@ def _sides(records: list[dict]) -> dict[str, list[dict]]:
         before[0]["WAVE_STR"].removeprefix(f"{_channel}_"): before[-frames:],
         after[0]["WAVE_STR"].removeprefix(f"{_channel}_"): after[:frames],
     }
+
+
+def records(segments: tuple[str, ...] = ("image",)) -> dict[str, list[dict]]:
+    """
+    The records of the frames of each group of :data:`groups`, as
+    :func:`aia_94_leak_paper._jsoc.records` gives them.
+
+    Parameters
+    ----------
+    segments
+        The segments of each record to give the paths of.
+    """
+    result = {}
+    for end, (begin, seconds) in _windows.items():
+        sides = _sides(_jsoc.records(begin, seconds, _channel, segments))
+        result |= {f"{end}_{side}": group for side, group in sides.items()}
+    return {group: result[group] for group in groups}
 
 
 def _records_closed() -> list[dict]:
@@ -240,22 +258,18 @@ def build(
     hdus = []
     header = fits.Header()
     records_flat = {}
-    for end, (begin, seconds) in _windows.items():
-        sides = _sides(_jsoc.records(begin, seconds, _channel))
-        for name in groups:
-            if not name.startswith(end):
-                continue
-            side = name.removeprefix(f"{end}_")
-            images, table, first = _group(sides[side], cache, flats, darks)
-            if not header:
-                header = first
-            # one flat field serves every frame through a filter
-            records = set(table.data["FLAT_REC"]) | {first["FLAT_REC"]}
-            records.add(records_flat.setdefault(side, first["FLAT_REC"]))
-            if len(records) != 1:
-                raise ValueError(f"the {side} frames have flat fields {records}")
-            table.name = f"{name}_FRAMES"
-            hdus += [_image(images, name), table]
+    for name, group in records().items():
+        side = name.split("_")[-1]
+        images, table, first = _group(group, cache, flats, darks)
+        if not header:
+            header = first
+        # one flat field serves every frame through a filter
+        named = set(table.data["FLAT_REC"]) | {first["FLAT_REC"]}
+        named.add(records_flat.setdefault(side, first["FLAT_REC"]))
+        if len(named) != 1:
+            raise ValueError(f"the {side} frames have flat fields {named}")
+        table.name = f"{name}_FRAMES"
+        hdus += [_image(images, name), table]
 
     images, table, _ = _group(_records_closed(), cache, flats, darks, closed=True)
     table.name = "CLOSED_FRAMES"

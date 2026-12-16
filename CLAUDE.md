@@ -24,14 +24,13 @@ The leak is measured four independent ways, and each gets its own section:
   the visible disk sets, so the leak is seen alone. One ingress per season
   gives its history since 2010.
 - **Independent checks.** The thick focal-plane filter (1000 Å more Zr)
-  stops it, as its metal would stop visible light (measured in the one
-  frame through it without the band that its routine checks carry, during
-  the recovery from the reset of 2026-03-06; redo if the AIA team takes
-  better data), against the leak through the thin filter measured both by
-  the noise of the run after it and by the eclipses that bracket the day;
+  stops all but a twentieth of it, about as its metal would stop visible
+  light, by the noise of the frames through each filter and by the leak the
+  eclipses expect, on the run through it of 2026-12-03, whose frames lack
+  the band that its routine checks carry;
   the leak with the whole Sun up, from the frames through the thin filter
-  less those through the thick one beside them at each end of the run of
-  2026-12-03 (its wing, its edge at the edge of the field, and its own
+  less those through the thick one beside them at each end of that run
+  (its wing, its edge at the edge of the field, and its own
   pattern across the detector: it is not seen through the flat field as the
   EUV is, and its pattern turns over at the limb, so no one map times the
   whole leak stands in for the flat field);
@@ -72,9 +71,8 @@ Roy T. Smart is the corresponding author, then Charles C. Kankelborg.
   taken to be seen through the flat field as the EUV is, which `thick_filter`
   finds it is not),
   `noise` (the noon runs, reduced to statistics per region), `filters` (the
-  last two frames through the thick focal-plane filter on 2026-03-07, one
-  with the band and one without, averaged per region, and the run through
-  the thin filter after them, reduced the same way as `noise`),
+  noise of the same frames as `thick_filter`, through each focal-plane
+  filter at each end of the run, reduced the same way as `noise`),
   `thick_filter` (the 94 Å frames on each side of each end of the run through
   the thick filter on 2026-12-03, with the shutter-closed frames of that
   week and the flat fields of both filters, in level 0, binned 16 x 16; a

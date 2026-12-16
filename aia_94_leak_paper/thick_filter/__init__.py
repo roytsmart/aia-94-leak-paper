@@ -5,7 +5,7 @@ of a run through the thick filter.
 """
 
 from ._archive import Run, load, path, read, sha256, url, version
-from ._build import build, date, filename, frames, groups
+from ._build import build, date, filename, frames, groups, records
 from ._model import (
     Disk,
     Image,
@@ -22,6 +22,7 @@ from ._model import (
     pattern_wing,
     response,
     ring,
+    signal,
     smoothing,
     step,
     texture,
@@ -52,9 +53,11 @@ __all__ = [
     "pattern",
     "pattern_wing",
     "read",
+    "records",
     "response",
     "ring",
     "sha256",
+    "signal",
     "smoothing",
     "step",
     "texture",

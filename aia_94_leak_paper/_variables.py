@@ -88,9 +88,8 @@ def variables() -> list[aastex.Variable]:
     attenuation = {
         measure: filters.attenuation(measure) for measure in filters.measures
     }
-    gap = filters.run().time - filters.frame("clean").time
-    # the leak through the thick filter is written to the decimals of its
-    # spread, by each measure of the leak through the thin one
+    # how much of the leak the thick filter passes is written to the decimals
+    # of its spread, by each measure
     leak_spread = {
         measure: _figures(a.leak_spread, digits=1) for measure, a in attenuation.items()
     }
@@ -98,13 +97,11 @@ def variables() -> list[aastex.Variable]:
         measure: f"{a.leak:.{len(leak_spread[measure].split('.')[-1])}f}"
         for measure, a in attenuation.items()
     }
-    noise_share = attenuation["noise"].center / attenuation["eclipses"].center
-    # the EUV through the thick filter, as fit with each measure of the leak
-    euv = sorted({_figures(a.euv) for a in attenuation.values()})
-    euv = rf"\ensuremath{{{euv[0]}}}" + "".join(
-        rf" to \ensuremath{{{e}}}" for e in euv[1:]
-    )
     metal = {table: filters.metal_visible(table) for table in filters.tables}
+    # the shortest wavelength at which the metal of the thick filter passes as
+    # much as the filter does of the leak, by the least absorbing measurement
+    # of the optical constants of zirconium, the only one by which it does
+    reaches = filters.metal_reaches(attenuation["noise"].leak, table="palm")
     # the leak with the whole Sun up, from the ends of the run through the
     # thick filter: at disk center, against the EUV there and against what
     # the eclipses expect; the disk through a point spread function fit to
@@ -123,6 +120,8 @@ def variables() -> list[aastex.Variable]:
     whole_ratio = (
         whole_center / thick_filter.ring(whole_expected.image, 0, 0.1)
     ).to_value(u.one)
+    # what the thick filter passes of the leak is taken away with the EUV
+    whole_passed = attenuation["noise"].leak / thick_filter.transmission()
     # the wing over disk center, as the eclipses expect it over as it is
     whole_excess = (
         thick_filter.ring(whole_expected.image, *thick_filter.wing) / whole_wing
@@ -272,18 +271,8 @@ def variables() -> list[aastex.Variable]:
             name="noiseRatioMax",
             value=aastex.NoEscape(rf"{_figures(max(ratios))}\%"),
         ),
-        # the day the channel observed through its thick focal-plane filter,
-        # how many frames the run through the thin filter has and how long
-        # after the last frame through the thick one it began, and how much
-        # more zirconium the thick filter has
-        aastex.Variable(
-            name="filterDate",
-            value=aastex.NoEscape(
-                f"{filters.switch:%Y} {filters.switch:%B} {filters.switch.day}"
-            ),
-        ),
-        aastex.Variable(name="filterFrames", value=aia_94_leak_paper.noise.frames),
-        aastex.Variable(name="filterGap", value=_measured(gap.to(u.s))),
+        # how much more zirconium the thick focal-plane filter has than the
+        # thin one
         aastex.Variable(
             name="filterZirconium",
             value=filters.zirconium["thick"] - filters.zirconium["thin"],
@@ -293,14 +282,29 @@ def variables() -> list[aastex.Variable]:
             name="filterRadius",
             value=aastex.NoEscape(rf"\ensuremath{{{filters.radius:g}\,R_\odot}}"),
         ),
+        # the signal without photon noise at disk center through each filter,
+        # and through the thick one beyond the limb
+        *(
+            aastex.Variable(
+                name=f"filterNoiseless{side.capitalize()}",
+                value=_measured(filters.line(side).center.mean()),
+            )
+            for side in ("THIN", "THICK")
+        ),
+        aastex.Variable(
+            name="filterBeyond",
+            value=_measured(filters.beyond("THICK").mean(), digits=1),
+        ),
         # how much the thick filter passes, relative to the thin one, of the
         # EUV (from the structure of the corona, and as the calibration
         # expects) and of the leak (with its spread among the quadrants), by
-        # the noise and by the eclipses, and the noiseless signal through the
-        # thin filter at disk center as a share of the leak in the eclipses
+        # the noise, in all of the regions and in the fainter half of them,
+        # and by the eclipses
         aastex.Variable(
             name="filterEUV",
-            value=aastex.NoEscape(euv),
+            value=aastex.NoEscape(
+                rf"\ensuremath{{{_figures(attenuation['eclipses'].euv)}}}"
+            ),
         ),
         aastex.Variable(
             name="filterTable",
@@ -323,8 +327,16 @@ def variables() -> list[aastex.Variable]:
             value=aastex.NoEscape(rf"\ensuremath{{{leak_spread['eclipses']}}}"),
         ),
         aastex.Variable(
-            name="filterNoiseShare",
-            value=aastex.NoEscape(rf"{_figures(noise_share.to_value(u.percent))}\%"),
+            name="filterLeakFaint",
+            value=aastex.NoEscape(
+                rf"\ensuremath{{{_figures(filters.attenuation('noise', faint=True).leak)}}}"
+            ),
+        ),
+        aastex.Variable(
+            name="filterLeakShare",
+            value=aastex.NoEscape(
+                rf"{_figures(attenuation['noise'].leak * 100, digits=1)}\%"
+            ),
         ),
         # how much the thick filter would pass, relative to the thin one, of
         # light that crossed the metal: of the EUV, and at most of visible
@@ -353,6 +365,7 @@ def variables() -> list[aastex.Variable]:
             name="filterMetalPalm",
             value=aastex.NoEscape(rf"\ensuremath{{{_figures(metal['palm'])}}}"),
         ),
+        aastex.Variable(name="filterMetalReaches", value=_measured(reaches.to(u.um))),
         # the leak with the whole Sun up: the day of the run through the thick
         # filter, how many frames are kept on each side of each of its ends
         # and how many with the shutter closed, how much of the EUV the thick
@@ -390,6 +403,15 @@ def variables() -> list[aastex.Variable]:
             value=_percent((whole_center / (whole_center + whole_euv)).to_value(u.one)),
         ),
         aastex.Variable(name="thickFilterCenterRatio", value=_percent(whole_ratio)),
+        # how much of it the thick filter passes and is taken away with the
+        # EUV, what it is of the leak the eclipses expect with that put back,
+        # and the scatter of the eclipses about their doubling
+        aastex.Variable(name="thickFilterPassed", value=_percent(whole_passed)),
+        aastex.Variable(
+            name="thickFilterCenterWhole",
+            value=_percent(whole_ratio / (1 - whole_passed)),
+        ),
+        aastex.Variable(name="growthScatter", value=_percent(growth.scatter)),
         # the disk through a point spread function fit to it: how far out it
         # is fit, its limb darkening, and the share and the width of its
         # wing, with those of the eclipses; the width only to one figure, since

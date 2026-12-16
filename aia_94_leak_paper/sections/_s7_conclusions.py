@@ -25,8 +25,8 @@ def conclusions() -> aastex.Section:
     \entranceGrowth\ since \entranceFirst, and since \entranceSince\ the leak has been a constant
     \entranceRatio\ of them.
     The thin zirconium focal-plane filter passes a fixed part of that light through its metal:
-    the thick one, with \filterZirconium\ more zirconium, stops the leak, and 304\,\AA, behind an
-    aluminum focal-plane filter, has none.
+    the thick one, with \filterZirconium\ more zirconium, stops all but \filterLeakShare\ of the
+    leak, and 304\,\AA, behind an aluminum focal-plane filter, has none.
 \item \textbf{Consequences.}
     Left in the data, the leak appears in \DEMs\ as hot plasma outside active regions: on
     \demDate, \hotHolesObserved\ of the emission measure of coronal holes and \hotQuietObserved\ of
@@ -38,8 +38,8 @@ def conclusions() -> aastex.Section:
 \item \textbf{What to do.}
     Subtract the model of Section~\ref{sec:ACorrection}, kept current by the eclipse seasons and,
     between them, by the images taken without a focal-plane filter.
-    Observing through the thick focal-plane filter would stop the leak and keep \filterEUV\ of the
-    \EUV.
+    Observing through the thick focal-plane filter would stop all but \filterLeakShare\ of the leak
+    and keep \filterEUV\ of the \EUV.
 \item \textbf{For the \AIA\ team.}
     Why the entrance filters pass more and more visible light, and where the arcs and streaks in
     the images taken without a focal-plane filter come from.

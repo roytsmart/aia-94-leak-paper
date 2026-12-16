@@ -1,20 +1,28 @@
 """
-The leak through each of the focal-plane filters of AIA 94 Å: the thick
-filter stops it, as its extra zirconium would.
+How much of the leak each of the focal-plane filters of AIA 94 Å passes:
+the thick filter stops nearly all of it, as its extra zirconium would.
 """
 
-from ._archive import Frame, archive, frame, frames, run, sha256, url, version
-from ._build import average, build, switch
+from ._archive import archive, run, sha256, url, version
+from ._build import build, filename
 from ._model import (
     Attenuation,
+    Line,
     attenuation,
+    beyond,
     euv_table,
-    leak_thin,
+    line,
     measures,
     metal,
+    metal_reaches,
     metal_visible,
+    outside,
+    passed,
     radius,
+    region,
+    signal,
     tables,
+    variance,
     visible,
     wavelength_euv,
     zirconium,
@@ -22,24 +30,28 @@ from ._model import (
 
 __all__ = [
     "Attenuation",
-    "Frame",
+    "Line",
     "archive",
     "attenuation",
-    "average",
+    "beyond",
     "build",
     "euv_table",
-    "frame",
-    "frames",
-    "leak_thin",
+    "filename",
+    "line",
     "measures",
     "metal",
+    "metal_reaches",
     "metal_visible",
+    "outside",
+    "passed",
     "radius",
+    "region",
     "run",
     "sha256",
-    "switch",
+    "signal",
     "tables",
     "url",
+    "variance",
     "version",
     "visible",
     "wavelength_euv",

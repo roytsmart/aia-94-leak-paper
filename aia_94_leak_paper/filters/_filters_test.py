@@ -7,82 +7,160 @@ import pytest
 import aia_94_leak_paper
 
 filters = aia_94_leak_paper.filters
+thick_filter = aia_94_leak_paper.thick_filter
+axes = ("y", "x")
 
 
-def test_run():
-    run = filters.run()
-    assert run.date == filters.switch.date()
+@pytest.mark.parametrize("group", thick_filter.groups)
+def test_run(group):
+    run = filters.run(group)
+    assert run.date == thick_filter.date
+    # the same frames as the images of the run
+    archive = thick_filter.load()
+    first = archive.times[group].ndarray[0]
+    assert abs((run.time - first).to_value(u.s)) < 0.01
+    exposure = archive.exposures[group].ndarray[0]
+    assert run.exposure.to_value(u.s) == pytest.approx(exposure.to_value(u.s), abs=1e-3)
     assert run.count.axes == ("signal", "y", "x")
     assert run.count.sum().ndarray > 1e8
-    assert run.exposure > 0 * u.s
+    assert run.region == filters.region
 
 
-@pytest.mark.parametrize("name", filters.frames)
-def test_frame(name):
-    frame = filters.frame(name)
-    run = filters.run()
-    assert frame.time < run.time
-    # equal to the millisecond, as the frames of a run are
-    assert frame.exposure.to_value(u.s) == pytest.approx(
-        run.exposure.to_value(u.s), abs=1e-3
-    )
-    assert frame.image.axes == ("y", "x")
-    assert frame.image.shape == {a: run.count.shape[a] for a in ("y", "x")}
-    expected = {"clean": "304_THIN", "banded": "304_THICK"}
-    assert frame.followed == expected[name]
+@pytest.mark.parametrize("side", ["THIN", "THICK"])
+def test_signal(side):
+    # the images, averaged over the regions, are the mean signal the noise
+    # was accumulated with, but for the offset of each quadrant
+    run = filters.run(f"START_{side}")
+    disk = run.r.ndarray_aligned(axes) < filters.radius
+    signal = filters.signal(side).ndarray_aligned(axes).to_value(u.DN)
+    image = run.image.ndarray_aligned(axes).to_value(u.DN)
+    assert signal.shape == image.shape
+    assert np.median(np.abs(signal - image)[disk]) < 0.1
 
 
-def test_leak_thin():
-    axes = ("y", "x")
-    r = filters.run().r.ndarray_aligned(axes)
-    noise, eclipses = (
-        filters.leak_thin(m).to_value(u.DN).ndarray_aligned(axes)
-        for m in ("noise", "eclipses")
-    )
-    disk = r < 0.9
-    # the noiseless signal reads lower than the leak in the eclipses, as it
-    # does in Section 3, and is nothing beyond the limb, where the point
-    # spread function of the eclipses spreads some of the leak
-    assert 0.5 < np.median(noise[disk] / eclipses[disk]) < 1
-    beyond = (r > 1.05) & (r < 1.15)
-    assert np.all(noise[beyond] == 0)
-    assert np.all(eclipses[beyond] > 0)
+@pytest.mark.parametrize("side", ["THIN", "THICK"])
+def test_variance(side):
+    variance = filters.variance(side)
+    assert variance.axes == axes
+    r = filters.run(f"START_{side}").r.ndarray_aligned(axes)
+    variance = variance.ndarray.to_value(u.DN**2)
+    # light adds to the read noise wherever it falls, and only there
+    assert np.all(variance[r < filters.radius] > 0)
+    far = r > 1.7
+    assert far.sum() > 10
+    assert np.abs(np.mean(variance[far])) < 0.01
+
+
+def test_line():
+    thin, thick = (filters.line(side) for side in ("THIN", "THICK"))
+    # the EUV has the same photons through either filter, so the same slope
+    assert thick.slope.mean() == pytest.approx(thin.slope.mean(), rel=0.05)
+    # which is that of the noise section
+    noise = aia_94_leak_paper.noise
+    slope = noise.fit(noise.load(aia_94_leak_paper.eclipses.dates[-1])).slope
+    assert thin.slope.mean() == pytest.approx(np.nanmean(slope), rel=0.1)
+    # the leak is the disk of the photosphere, and most of it is stopped
+    assert np.all((thin.limb_darkening > 0.2) & (thin.limb_darkening < 0.9))
+    assert np.all(thick.limb_darkening == thin.limb_darkening)
+    assert np.all(thin.center > 1.5 * u.DN)
+    assert np.all((thick.center > 0 * u.DN) & (thick.center < 0.2 * u.DN))
+
+
+def test_beyond():
+    # beyond the limb the same line finds the halo of the leak through the
+    # thin filter, and next to nothing through the thick one: far less than
+    # on the disk
+    thin, thick = (filters.beyond(side) for side in ("THIN", "THICK"))
+    assert np.all(thin > 0.1 * u.DN)
+    assert np.all(np.abs(thick) < 0.03 * u.DN)
+    assert np.all(np.abs(thick) < filters.line("THICK").center / 3)
+
+
+def test_attenuation_noise():
+    result = filters.attenuation("noise")
+    # the thick filter stops nearly all of the leak, but not all
+    assert 0.02 < result.leak < 0.08
+    assert np.all(result.leak_quadrants > 0.02)
+    assert result.leak_spread < result.leak / 3
+    assert result.euv is None
+    # and so it does in the half of the regions with the least EUV
+    faint = filters.attenuation("noise", faint=True)
+    assert faint.leak == pytest.approx(result.leak, abs=0.02)
+
+
+def test_attenuation_eclipses():
+    result = filters.attenuation("eclipses")
+    # the EUV, measured from the corona, is attenuated as the calibration
+    # expects, and as its fine structure is
+    assert result.euv == pytest.approx(filters.euv_table, rel=0.1)
+    assert result.euv == pytest.approx(thick_filter.transmission(), rel=0.03)
+    # the leak far more, as much as the noise says
+    assert result.leak < result.euv / 4
+    noise = filters.attenuation("noise")
+    spread = np.hypot(result.leak_spread, noise.leak_spread)
+    assert abs(result.leak - noise.leak) < 2 * spread
+
+
+@pytest.mark.parametrize("function", [filters.attenuation, filters.passed])
+def test_measure_unknown(function):
+    with pytest.raises(ValueError, match="measure"):
+        function("flat")
 
 
 @pytest.mark.parametrize("measure", filters.measures)
-def test_attenuation(measure):
-    result = filters.attenuation(measure)
-    # the EUV, measured from the corona, is attenuated as the calibration expects
-    assert result.euv == pytest.approx(filters.euv_table, rel=0.1)
-    # the leak far more: the thick filter all but stops it
-    assert abs(result.leak) < 3 * result.leak_spread
-    assert result.leak < result.euv / 4
-    assert result.center > 0 * u.DN
+def test_passed(measure):
+    passed = filters.passed(measure)
+    assert passed.axes == axes
+    passed = passed.ndarray
+    r = filters.run("START_THIN").r.ndarray_aligned(axes)
+    disk = r < filters.radius
+    assert np.all(np.isfinite(passed) == disk)
+    # the regions give what the fit to all of them does
+    expected = filters.attenuation(measure).leak
+    assert np.median(passed[disk]) == pytest.approx(expected, abs=0.015)
 
 
-def test_attenuation_euv():
-    # both measures of the leak leave nearly the same EUV
-    euv = [filters.attenuation(m).euv for m in filters.measures]
-    assert euv[0] == pytest.approx(euv[1], abs=0.02)
+def test_expected():
+    # with what the thick filter passes put back, the leak with the whole Sun
+    # up is the leak of the eclipses, within the scatter of the eclipses
+    # about their growth
+    eclipses = aia_94_leak_paper.eclipses
+    image = thick_filter.leak().detector
+    ratio = thick_filter.ring(image, 0, 0.1) / thick_filter.ring(
+        thick_filter.expected().image, 0, 0.1
+    )
+    passed = filters.attenuation("noise").leak / thick_filter.transmission()
+    scatter = eclipses.growth(eclipses.history()).scatter
+    assert float(ratio) / (1 - passed) == pytest.approx(1, abs=2 * scatter)
 
 
 def test_metal():
     # the extra zirconium attenuates the EUV as the calibration expects
     euv = float(filters.metal(filters.wavelength_euv).ndarray)
     assert euv == pytest.approx(filters.euv_table, rel=0.02)
-    # and would all but stop visible light that crossed it, by every
-    # measurement of the constants, passing no less than the thick filter
-    # passes of the leak, by either measure of it
-    results = [filters.attenuation(m) for m in filters.measures]
+    # and would stop nearly all visible light that crossed it, by every
+    # measurement of the constants
     for table in filters.tables:
         most = filters.metal_visible(table)
-        for result in results:
-            assert 0 < most < result.euv / 4
-            assert result.leak < most + 3 * result.leak_spread
+        assert 0 < most < euv / 4
         for end in filters.visible:
             assert most >= float(filters.metal(end, table).ndarray)
     # the default of optika is the first of them
     assert filters.metal_visible() == filters.metal_visible(filters.tables[0])
+
+
+def test_metal_reaches():
+    # only by the constants of the film does the metal pass as much light as
+    # the thick filter does of the leak, as Section 4 says
+    leak = filters.attenuation("noise").leak
+    for table in ("querry", "lynch"):
+        assert filters.metal_reaches(leak, table) is None
+    wavelength = filters.metal_reaches(leak, "palm")
+    short, long = filters.visible
+    assert short < wavelength < long
+    assert float(filters.metal(wavelength, "palm").ndarray) == pytest.approx(
+        leak, rel=0.01
+    )
 
 
 @pytest.mark.parametrize("table", filters.tables)
