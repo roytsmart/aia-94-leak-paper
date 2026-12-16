@@ -31,7 +31,7 @@ url: str = (
 )
 """Where the archive is published."""
 
-sha256: str = "4b760fb8305805b42edd7e8b878d411a3dae056cba3c9f0a8311f8eb29294d73"
+sha256: str = "eccc912010f973ed6f4bf6ce31f2d55f33c7020f9bb90719a685f97e42e78a80"
 """The SHA-256 digest of the archive, checked after every download."""
 
 
