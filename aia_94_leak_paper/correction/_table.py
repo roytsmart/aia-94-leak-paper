@@ -18,15 +18,20 @@ where :math:`D(r) = 1 - u (1 - \\mu)` within the disk and zero beyond it,
 and :math:`G` is a Gaussian of unit integral and standard deviation
 :math:`\\sigma`: the limb-darkened disk of
 :func:`aia_94_leak_paper.eclipses.seen` seen through the point spread
-function of :func:`aia_94_leak_paper.eclipses.psf`. The columns ``LEAK``,
+function of :func:`aia_94_leak_paper.eclipses.psf`, without the pattern of the
+leak across the disk. The columns ``LEAK``,
 ``LEAK_P1``, ``LIMB``, ``PSF_ETA``, and ``PSF_SIG`` are :math:`A`,
 :math:`p_1`, :math:`u`, :math:`\\eta`, and :math:`\\sigma`, ``LEAK_ERR`` is
 the uncertainty of :math:`A`, and ``FLAT_REC`` is the flat field level 1 is
 divided by within the row.
 
-The leak reaches the detector as the EUV does, so in level 1 it is divided
-by the flat field, which steps whenever level 1 takes up a new one
-(:func:`aia_94_leak_paper.flats.load`). So the leak in level 1 at each
+The table holds the round leak. On the disk the leak in level 1 is that times
+the pattern of the leak (:func:`aia_94_leak_paper.thick_filter.shading`) over
+the flat field relative to disk center, both one there, and beyond the limb
+that over the flat field; the table holds neither map.
+
+In level 1 the leak is divided by the flat field, which steps whenever level 1
+takes up a new one (:func:`aia_94_leak_paper.flats.load`). So the leak in level 1 at each
 eclipse is multiplied by the flat field of the thin filter at disk center
 (:func:`aia_94_leak_paper.flats.load`, on the same pixels for every flat
 field), which gives a leak that grows smoothly, as the leak does in the

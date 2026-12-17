@@ -9,10 +9,9 @@ to EVE, including the empirical correction of 94 Å for the lines CHIANTI
 lacks, and with the uncertainty of SolarSoft. It is inverted twice: from the
 images as they are, and with the leak measured in the eclipse of the same
 day subtracted from 94 Å. The leak is the limb-darkened disk of that eclipse
-seen through its point spread function. It reaches the detector as the EUV
-does, so in level 1, flat fielded with the rest of the image, it keeps the
-shape the eclipse measures; the eclipse measures it in the units of the
-detector at disk center, so it is divided by the flat field there.
+seen through its point spread function, with the pattern of the leak across
+the disk. The eclipse measures it in the units of the detector, so it is
+divided by the flat field, as the rest of the image is.
 """
 
 import dataclasses
@@ -107,9 +106,13 @@ def leak(date: datetime.date) -> na.ScalarArray:
     disk = np.where(r < 1, 1 - fit.limb_darkening * (1 - mu), 0)
     axes = ("y", "x")
     image = eclipses.psf()(disk.ndarray_aligned(axes), synoptic.radius)
-    inner = (r < 0.1).ndarray_aligned(axes)
-    flat_center = np.median(synoptic.flat.ndarray_aligned(axes)[inner])
-    return na.ScalarArray(image, axes=axes) * fit.amplitude / flat_center
+    # where the disk was on the detector that day, as in the eclipse
+    eclipse = eclipses.load(date, images=False)
+    shading = aia_94_leak_paper.thick_filter.shading(
+        synoptic.position, eclipse.center, eclipse.radius
+    )
+    leak = na.ScalarArray(image, axes=axes) * shading * fit.amplitude
+    return leak / synoptic.flat
 
 
 def response(time: astropy.time.Time) -> na.FunctionArray:
@@ -337,8 +340,10 @@ def summary(date: datetime.date) -> Summary:
         float(psf.eta),
         float(psf.sigma),
     )
+    # the pattern of the leak is not among its numbers
+    code = _code + aia_94_leak_paper.thick_filter._model._code
     return Summary(
-        **_summary(date, leak, aia_94_leak_paper.dems.version, _code),
+        **_summary(date, leak, aia_94_leak_paper.dems.version, code),
     )
 
 

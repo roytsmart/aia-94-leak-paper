@@ -242,10 +242,11 @@ Top left and middle: the leak, and the same stretched to its wing; the dotted ci
 and the dashed one the edge of the field of the telescope.
 The dark spots at the active regions are \EUV\ that changed between the frames.
 Top right: the leak over the round disk fit to it, smoothed within each quadrant of the detector
-and on each side of the limb.
+and on each side of the limb, without the places where the \EUV\ is brighter than
+\thickFilterBright.
 Bottom left: the median of the leak in rings about disk center, inside the field (points), the
 limb-darkened disk through a \PSF\ fit to it (red), and the fit to the eclipses carried to the day
-at its doubling time, which multiplies the leak by the flat field (dashed).
+at its doubling time, with the pattern on the disk (dashed).
 Bottom middle: the same in annuli about the center of the field, across its edge (dashed line)
 into the corners of the detector, with the \EUV\ (gray).
 Bottom right: the leak and the \EUV\ around the Sun at {lo:g} to {hi:g}\,$R_\odot$, against the

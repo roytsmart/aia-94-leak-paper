@@ -1,4 +1,3 @@
-import astropy.units as u
 import numpy as np
 import pytest
 
@@ -18,8 +17,17 @@ def test_residuals(date):
     center = eclipses.fit(date).center
     residual = result.residual.ndarray[result.use.ndarray]
     assert abs(np.median(residual)) < 0.02 * center
-    # the plateau is brighter than the fit toward the right of the detector,
-    # whichever way the edge sweeps the disk
+    # no more than a tenth or so of the leak is left across a radius, in any direction
     gradient = result.gradient
-    assert gradient.x > 0 * u.DN / u.s
-    assert abs(gradient.y) < gradient.x
+    assert np.hypot(gradient.x, gradient.y) < 0.15 * center
+
+
+def test_pattern_left():
+    # the pattern measured on one day holds in every eclipse: the fits leave
+    # little of its gradient, less than they differ from one another by, and
+    # in none of them as much as there is
+    result = eclipses.pattern_left()
+    assert result.left.size == sum(d.year >= eclipses.onset for d in eclipses.dates)
+    assert 0.07 < result.pattern < 0.2
+    assert abs(result.mean) < result.scatter < 0.3 * result.pattern
+    assert np.abs(result.left).max() < result.pattern

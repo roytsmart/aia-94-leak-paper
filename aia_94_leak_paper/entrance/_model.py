@@ -76,8 +76,8 @@ def brightness(
 def leak(date: datetime.date) -> u.Quantity:
     """
     The leak of one eclipse in :data:`ring`, with the whole disk up, through
-    the point spread function, per second, as the detector records it, in
-    the units of the images.
+    the point spread function and with its pattern across the disk, per
+    second, as the detector records it, in the units of the images.
 
     Parameters
     ----------
@@ -87,7 +87,7 @@ def leak(date: datetime.date) -> u.Quantity:
     eclipses = aia_94_leak_paper.eclipses
     axes = ("y", "x")
     eclipse = eclipses.load(date)
-    seen = eclipses.seen(date) * eclipse.flat / eclipse.flat_center
+    seen = eclipses.seen(date)
     unit = seen.unit
     position = eclipse.position
     r = np.sqrt(np.square(position.x) + np.square(position.y))

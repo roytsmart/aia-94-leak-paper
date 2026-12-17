@@ -32,8 +32,9 @@ The leak is measured four independent ways, and each gets its own section:
   less those through the thick one beside them at each end of that run
   (its wing, its edge at the edge of the field, and its own
   pattern across the detector: it is not seen through the flat field as the
-  EUV is, and its pattern turns over at the limb, so no one map times the
-  whole leak stands in for the flat field);
+  EUV is, and its pattern turns over at the limb; the eclipse fits multiply
+  the disk by that pattern, `thick_filter.shading`, and take the leak as
+  round beyond the limb);
   the images AIA takes without a focal-plane
   filter (`304_OPEN`, monitoring the visible light through the entrance
   filters) grow with it, at a constant ratio since 2019; the 304 Å channel
@@ -67,9 +68,9 @@ Roy T. Smart is the corresponding author, then Charles C. Kankelborg.
   ones with a `WAVE_STR` condition time out or are killed.
 - **The archives.** Each of `eclipses` (the ingresses in level 0, put back
   from level 1 with the flat field and `DARK` of each frame's `FLAT_REC`,
-  binned 16 x 16, with the 94 Å flat field; the leak is fit in level 0 and
-  taken to be seen through the flat field as the EUV is, which `thick_filter`
-  finds it is not),
+  binned 16 x 16, with the 94 Å flat field; the leak is fit in level 0, with
+  the pattern across the disk that `thick_filter` measures and not the flat
+  field),
   `noise` (the noon runs, reduced to statistics per region), `filters` (the
   noise of the same frames as `thick_filter`, through each focal-plane
   filter at each end of the run, reduced the same way as `noise`),
@@ -135,8 +136,9 @@ renders it.
   without refitting: rows before the earlier table's last eclipse never
   change, and it writes the next `VER_NUM`, the longer flat history, the new
   eclipse files, and `report.md`. Raise `eclipses.revision` whenever a model
-  change changes the leak it measures; an update refuses a table of another
-  revision, so a new model means a new table from `write`.
+  change changes the leak it measures, `thick_filter.shading` included; an
+  update refuses a table of another revision, so a new model means a new
+  table from `write`.
 - **`_variables.py`**: `aastex.Variable` LaTeX macros for every numeric value
   cited in the prose.
 - **`_acronyms.py`**: `aastex.Acronym` definitions; prose uses `\ACRONYM` macros,

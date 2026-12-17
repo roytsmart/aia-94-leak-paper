@@ -68,7 +68,7 @@ def variables() -> list[aastex.Variable]:
     rate = u.DN / u.s
     first, last = leaks[0], leaks[-1]
     fraction = (last.center / last.quiet).to_value(u.percent)
-    gradient = eclipses.residuals(last.date).gradient
+    pattern = eclipses.pattern_left()
     run = aia_94_leak_paper.noise.load(date_ingress)
     noise = aia_94_leak_paper.noise.fit(run)
     disk = aia_94_leak_paper.noise.disk(run)
@@ -126,10 +126,17 @@ def variables() -> list[aastex.Variable]:
     # the share of the leak in the signal at disk center, with that put back
     whole_share = (whole_center / (whole_center + whole_euv)).to_value(u.one)
     whole_share = whole_share / (1 - whole_passed)
-    # the wing over disk center, as the eclipses expect it over as it is
-    whole_excess = (
-        thick_filter.ring(whole_expected.image, *thick_filter.wing) / whole_wing
-    ).to_value(u.one) * whole_ratio - 1
+    # the wing over disk center, as the eclipses expect it over as it is, just
+    # beyond the limb and farther out
+    whole_excess, whole_excess_far = (
+        (
+            thick_filter.ring(whole_expected.image, *ring)
+            / thick_filter.ring(whole.detector, *ring)
+        ).to_value(u.one)
+        * whole_ratio
+        - 1
+        for ring in (thick_filter.wing, aia_94_leak_paper.figures.ring_around)
+    )
     rings = [(lo, lo + 0.1) for lo in np.arange(0, 0.85, 0.1)] + [thick_filter.wing]
     whole_ends = max(
         abs(
@@ -155,8 +162,6 @@ def variables() -> list[aastex.Variable]:
         for image in whole_both
     )
     whole_ends_quadrant = np.abs(whole_start / whole_end - 1).max().to_value(u.one)
-    whole_exposure = whole_archive.exposures["START_THIN"].ndarray[0]
-    whole_drift = (np.abs(whole_start - whole_end).max() * whole_exposure).to(u.DN)
     whole_corner_max = max(
         thick_filter.edge(image, quadrant=q)[2]
         for image in whole_both
@@ -220,13 +225,17 @@ def variables() -> list[aastex.Variable]:
             name="ingressSunset",
             value=_measured(eclipses.fit(date_ingress).sunset),
         ),
-        # how much brighter than the fit the plateau is toward the right of the
-        # detector, per solar radius, in the last eclipse
+        # the gradient of the pattern of the leak along the x axis of the
+        # detector, per solar radius, and what the fits to the eclipses since
+        # the onset leave of it on their plateaus, with its scatter among them
+        aastex.Variable(name="patternGradient", value=_percent(pattern.pattern)),
         aastex.Variable(
-            name="plateauGradient",
-            value=_percent(
-                (np.hypot(gradient.x, gradient.y) / last.center).to_value(u.one)
-            ),
+            name="patternLeft",
+            value=aastex.NoEscape(rf"\ensuremath{{{100 * pattern.mean:.1f}}}\%"),
+        ),
+        aastex.Variable(
+            name="patternLeftScatter",
+            value=aastex.NoEscape(rf"\ensuremath{{{100 * pattern.scatter:.1f}}}\%"),
         ),
         # the fraction of the signal at disk center that is leak, in the last eclipse
         aastex.Variable(
@@ -406,7 +415,8 @@ def variables() -> list[aastex.Variable]:
             name="thickFilterEndsQuadrant", value=_percent(whole_ends_quadrant)
         ),
         aastex.Variable(
-            name="thickFilterDrift", value=_measured(whole_drift, digits=1)
+            name="thickFilterDrift",
+            value=_measured(thick_filter.drift(), digits=1),
         ),
         # the leak at disk center, and what it is of the leak the eclipses
         # expect that day
@@ -423,7 +433,7 @@ def variables() -> list[aastex.Variable]:
         aastex.Variable(name="thickFilterShare", value=_percent(whole_share)),
         aastex.Variable(
             name="thickFilterCenterWhole",
-            value=_percent(whole_ratio / (1 - whole_passed)),
+            value=aastex.NoEscape(rf"{100 * whole_ratio / (1 - whole_passed):.0f}\%"),
         ),
         aastex.Variable(name="growthScatter", value=_percent(growth.scatter)),
         # the disk through a point spread function fit to it: how far out it
@@ -467,6 +477,13 @@ def variables() -> list[aastex.Variable]:
         aastex.Variable(name="thickFilterAround", value=_percent(around["leak"])),
         aastex.Variable(name="thickFilterAroundEUV", value=_percent(around["euv"])),
         aastex.Variable(name="thickFilterWingExcess", value=_percent(whole_excess)),
+        aastex.Variable(
+            name="thickFilterWingExcessFar", value=_percent(whole_excess_far)
+        ),
+        aastex.Variable(
+            name="thickFilterBright",
+            value=_measured(thick_filter.bright, digits=1),
+        ),
         # how much of the fine structure of the flat field it carries, and by
         # how much the flat field steps up beyond the limb
         aastex.Variable(

@@ -33,14 +33,19 @@ compared with that of the eclipses.
 :math:`D` is the mean of the frames taken with the shutter closed on the
 days around the run, which holds what the dark of the pipeline lacks, and an
 offset of each quadrant of the detector, read from the corners of the frames
-through the thick filter, beyond the edge of the field of the telescope,
-where neither EUV nor leak arrives. :math:`\tau` comes from the fine
-structure of the bright EUV, which the leak, smooth, does not have.
+beyond the edge of the field of the telescope: through the thick filter
+neither EUV nor leak arrives there, and through the thin one a trace of the
+leak does, taken to be the same in every corner. The offsets drift between
+the frames through the two filters, so each has its own. :math:`\tau` comes
+from the fine structure of the bright EUV, which the leak, smooth, does not
+have.
 """
 
 import dataclasses
 import functools
+import hashlib
 import itertools
+import pathlib
 
 import astropy.units as u
 import named_arrays as na
@@ -57,7 +62,9 @@ __all__ = [
     "Image",
     "annulus",
     "around",
+    "bright",
     "disk",
+    "drift",
     "edge",
     "ends",
     "expected",
@@ -68,6 +75,7 @@ __all__ = [
     "pattern_wing",
     "response",
     "ring",
+    "shading",
     "signal",
     "smoothing",
     "step",
@@ -90,6 +98,13 @@ limb: float = 0.03
 """
 How close to the limb, in solar radii, bins are left out of that fit and of
 :func:`response`: the limb of the leak is sharper than a bin.
+"""
+
+bright: u.Quantity = 2 * u.DN / u.s
+"""
+The EUV, in level 1, above which a bin is left out of :func:`response`: that
+of the active regions, where the EUV changed between the frames through the
+two filters and does not all cancel, and where the sunspots are.
 """
 
 smoothing: float = 4
@@ -146,6 +161,15 @@ _quiet = 80
 
 _axes = ("y", "x")
 
+_code = hashlib.sha256(
+    pathlib.Path(__file__).read_bytes()
+    + pathlib.Path(__file__).with_name("_archive.py").read_bytes()
+).hexdigest()
+"""
+A digest of this module and of the archive it reads, for the caches of what is
+made with :func:`shading`.
+"""
+
 
 @functools.cache
 def _run() -> Run:
@@ -191,31 +215,71 @@ def _dark() -> np.ndarray:
 
 
 @functools.cache
+def _raw(end: str) -> dict[str, np.ndarray]:
+    """
+    The frames through each filter at one end of the run, keyed ``THIN`` and
+    ``THICK``, in level 0 less the dark, in DN, aligned ``(time, y, x)``.
+    """
+    run = _run()
+    axes = ("time",) + _axes
+    return {
+        side: run.images[f"{end}_{side}"].ndarray_aligned(axes).to_value(u.DN) - _dark()
+        for side in ("THIN", "THICK")
+    }
+
+
+@functools.cache
+def _offsets(end: str) -> dict[str, np.ndarray]:
+    """
+    The offset of each quadrant in the frames through each filter at one end
+    of the run, in DN, keyed as :func:`_raw`.
+
+    The offset of a quadrant is the median, in its corner beyond the field,
+    of the mean of the frames through the filter, less what light there is.
+    Through the thick filter there is none. Through the thin one there is a
+    trace of the leak, taken to be the same in the four corners: the mean
+    over them of what the thin filter has there beyond the thick one. What
+    each corner has beyond that mean is the drift of its offset between the
+    frames through the two filters.
+    """
+    *_, distance, quadrant = _grid()
+    corner = distance > (_run().edge + _beyond).to_value(u.pix)
+    result = {}
+    for side, frames in _raw(end).items():
+        mean = frames.mean(axis=0)
+        result[side] = np.array(
+            [np.median(mean[corner & (quadrant == q)]) for q in range(4)]
+        )
+    result["THIN"] -= np.mean(result["THIN"] - result["THICK"])
+    return result
+
+
+def drift() -> u.Quantity:
+    """
+    The most the offset of a quadrant differs between the frames through the
+    two filters at either end of the run, in DN per frame.
+    """
+    offsets = [_offsets(end) for end in ends]
+    return np.max([np.abs(o["THIN"] - o["THICK"]) for o in offsets]) * u.DN
+
+
+@functools.cache
 def _frames(end: str) -> dict[str, np.ndarray]:
     """
     The frames through each filter at one end of the run, keyed ``THIN`` and
     ``THICK``, in level 1 in DN per second, aligned ``(time, y, x)``: level
-    0 less the dark and the offset of each quadrant, over the flat field of
-    the filter and the exposure time.
-
-    The offset of a quadrant is the median, in its corner beyond the field,
-    of the mean of the frames through the thick filter, which are dark there.
+    0 less the dark and the offset of each quadrant (:func:`_offsets`), over
+    the flat field of the filter and the exposure time.
     """
     run = _run()
-    *_, distance, quadrant = _grid()
-    corner = distance > (run.edge + _beyond).to_value(u.pix)
-    axes = ("time",) + _axes
-    raw = {
-        side: run.images[f"{end}_{side}"].ndarray_aligned(axes).to_value(u.DN) - _dark()
-        for side in ("THIN", "THICK")
-    }
-    thick = raw["THICK"].mean(axis=0)
-    offset = np.array([np.median(thick[corner & (quadrant == q)]) for q in range(4)])
+    *_, quadrant = _grid()
+    offset = _offsets(end)
     result = {}
-    for side, frames in raw.items():
+    for side, frames in _raw(end).items():
         flat = run.flats[side].ndarray_aligned(_axes)
         exposure = run.exposures[f"{end}_{side}"].ndarray.to_value(u.s)
-        result[side] = (frames - offset[quadrant]) / flat / exposure[:, None, None]
+        dark = offset[side][quadrant]
+        result[side] = (frames - dark) / flat / exposure[:, None, None]
     return result
 
 
@@ -589,9 +653,8 @@ def expected() -> Disk:
     disk of the last eclipse (:func:`aia_94_leak_paper.eclipses.history`),
     grown to the day at the doubling time of the leak
     (:func:`aia_94_leak_paper.eclipses.growth`), through the point spread
-    function of the eclipses, times the flat field of the thin filter
-    relative to its value at disk center, as the model of the eclipses has
-    it.
+    function of the eclipses, times its pattern across the disk
+    (:func:`shading`), as the model of the eclipses has it.
     """
     eclipses = aia_94_leak_paper.eclipses
     run = _run()
@@ -603,13 +666,12 @@ def expected() -> Disk:
     amplitude = (last.amplitude * grown).to(u.DN / u.s)
     psf = eclipses.psf()
     q = [amplitude.value, last.limb_darkening, psf.eta, psf.sigma]
-    flat = run.flats["THIN"]
-    flat = flat / eclipses.at_center(flat, run.center, run.radius)
     return Disk(
         amplitude=amplitude,
         limb_darkening=last.limb_darkening,
         psf=psf,
-        image=na.ScalarArray(_disk(np.array(q)) * u.DN / u.s, axes=_axes) * flat,
+        image=na.ScalarArray(_disk(np.array(q)) * u.DN / u.s, axes=_axes)
+        * shading(run.position, run.center, run.radius),
     )
 
 
@@ -619,25 +681,30 @@ def response() -> na.ScalarArray:
     The pattern of the leak across the field: the leak over the round disk
     fit to it (:func:`disk`), smoothed.
 
-    The photosphere is the same all the way round, so what is left once the
-    round disk is divided out is the instrument: the gain of the amplifier
-    of each quadrant, and the pattern of the leak across the field. The
-    ratio is smoothed with a Gaussian of :data:`smoothing` bins over the
-    bins where the two ends of the run agree and that are away from the limb
-    (:data:`limb`), within each quadrant and on each side of the limb, so
-    that the steps between the amplifiers and at the limb stay sharp. Beyond
-    the edge of the field it is not defined.
+    The quiet photosphere is the same all the way round, so what is left
+    once the round disk is divided out is the instrument: the gain of the
+    amplifier of each quadrant, and the pattern of the leak across the
+    field. The ratio is smoothed with a Gaussian of :data:`smoothing` bins
+    over the bins where the two ends of the run agree, that are away from
+    the limb (:data:`limb`), and where the EUV is fainter than
+    :data:`bright`, which leaves out the sunspots and active regions of the
+    day; what is around them fills the gaps. It is smoothed within each
+    quadrant and on each side of the limb, so that the steps between the
+    amplifiers and at the limb stay sharp. Beyond the edge of the field it
+    is not defined.
 
-    It is not how the detector answers light, to multiply a model of the
-    leak by: that would carry on across the limb, and this does not. The
-    west of the disk is brighter than the east, and just beyond the limb the
-    east is brighter than the west.
+    On the disk it is the pattern a model of the leak is multiplied by
+    (:func:`shading`). It does not carry on across the limb: the west of the
+    disk is brighter than the east, and just beyond the limb the east is
+    brighter than the west. There the corona is several times brighter than
+    the leak, so how much of that is EUV left over is not known.
     """
     data = leak().detector.ndarray_aligned(_axes).to_value(u.DN / u.s)
     model = disk().image.ndarray_aligned(_axes).to_value(u.DN / u.s)
     r, _, distance, quadrant = _grid()
     field = distance < _run().edge.to_value(u.pix)
-    good = field & _steady() & (np.abs(r - 1) > limb)
+    euv = leak().euv.ndarray_aligned(_axes)
+    good = field & _steady() & (np.abs(r - 1) > limb) & (euv < bright)
     ratio = np.where(good, data / model, 0.0)
     result = np.full(data.shape, np.nan)
     for q, on_disk in itertools.product(range(4), (True, False)):
@@ -647,6 +714,65 @@ def response() -> na.ScalarArray:
         with np.errstate(invalid="ignore", divide="ignore"):
             result[part & field] = (total / weight)[part & field]
     return na.ScalarArray(result, axes=_axes)
+
+
+@functools.cache
+def _shading() -> np.ndarray:
+    """
+    :func:`response` on the disk over its value at disk center, carried past
+    the limb as the value of the nearest bin of the disk, aligned ``(y, x)``.
+    """
+    r, *_ = _grid()
+    values = response().ndarray_aligned(_axes)
+    values = values / np.median(values[r < 0.1])
+    nearest = scipy.ndimage.distance_transform_edt(
+        (r >= 1) | ~np.isfinite(values), return_distances=False, return_indices=True
+    )
+    return values[tuple(nearest)]
+
+
+def shading(
+    position: na.Cartesian2dVectorArray,
+    center: na.Cartesian2dVectorArray,
+    radius: float,
+) -> na.ScalarArray:
+    """
+    The pattern of the leak across the disk, relative to disk center: what
+    the round, limb-darkened disk of a model of the leak is multiplied by.
+
+    On the disk it is :func:`response`. Beyond the limb it is one, since the
+    pattern there is not that of the disk carried on, and is not known close
+    to the limb, where the corona is bright; the leak is taken as round
+    there. Farther out, it varies by about a tenth around the Sun.
+
+    It belongs to the instrument, so it is looked up by the place on the
+    detector, where the disk moves by a bin or two over the years. The
+    nearest bin is used, so that the steps between the amplifiers stay sharp.
+
+    Parameters
+    ----------
+    position
+        Where to evaluate it, in solar radii from disk center along the
+        ``x`` and ``y`` axes of the detector.
+    center
+        The center of the disk, in bins of the detector, as
+        :attr:`aia_94_leak_paper.eclipses.Eclipse.center`.
+    radius
+        The radius of the disk, in the same bins.
+    """
+    shape = na.shape_broadcasted(position.x, position.y)
+    axes = tuple(shape)
+    x, y = (
+        na.as_named_array(c).broadcast_to(shape).ndarray_aligned(axes)
+        for c in (position.x, position.y)
+    )
+    values = _shading()
+    row = np.round(y * radius + float(center.y)).astype(int)
+    column = np.round(x * radius + float(center.x)).astype(int)
+    ny, nx = values.shape
+    values = values[np.clip(row, 0, ny - 1), np.clip(column, 0, nx - 1)]
+    on_disk = np.hypot(x, y) < 1
+    return na.ScalarArray(np.where(on_disk, values, 1.0), axes=axes)
 
 
 def texture() -> tuple[float, float]:
