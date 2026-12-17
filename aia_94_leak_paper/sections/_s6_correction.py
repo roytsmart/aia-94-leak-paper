@@ -30,7 +30,7 @@ def correction() -> aastex.Section:
 \item \textbf{Uncertainty.}
     In the table, the scatter of the eclipses about the exponential since \yearOnset, and before it
     also how far each eclipse lies above the exponential; through the thick filter, also the
-    spread among the quadrants of what the spare passes.
+    uncertainty of what the spare passes.
     Still to add: the spread between the methods.
 \item \textbf{Keeping it current.}
     Two eclipse seasons a year measure the leak as it grows, and each is followed by a new version

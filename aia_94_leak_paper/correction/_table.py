@@ -141,14 +141,14 @@ def _state(dates: None | tuple[datetime.date, ...] = None) -> dict:
     growth = eclipses.growth(leaks)
     flats = aia_94_leak_paper.flats.load()
     psf = eclipses.psf()
-    attenuation = aia_94_leak_paper.filters.attenuation("eclipses")
+    filters = aia_94_leak_paper.filters
     return {
         "revision": eclipses.revision,
         "psf": {"eta": float(psf.eta), "sigma": float(psf.sigma)},
         "growth": _growth_state(growth),
         "thick": {
-            "fraction": max(float(attenuation.leak), 0.0),
-            "spread": float(attenuation.leak_spread),
+            "fraction": max(filters.attenuation("noise").leak, 0.0),
+            "spread": filters.uncertainty("noise"),
         },
         "eclipses": [
             _eclipse_state(leak, eclipses.load(leak.date, images=False), flats, growth)
@@ -289,10 +289,11 @@ def table() -> astropy.table.QTable:
     The leak reaches the focal-plane filter before it is spread by the point
     spread function, so through the thick filter it is that through the thin
     one, in the units of the detector, times the fraction the thick filter
-    passes, :attr:`aia_94_leak_paper.filters.Attenuation.leak` measured with
-    the eclipses that bracket the day. That fraction is consistent with
-    zero, and no less than zero is used. Its spread among the quadrants of
-    the detector is added to the uncertainty.
+    passes, :attr:`aia_94_leak_paper.filters.Attenuation.leak` measured by
+    the noise of the frames through each filter, the more precise of the two
+    measures and the one the article gives. No less than zero is used. Its
+    uncertainty, :func:`aia_94_leak_paper.filters.uncertainty`, is added to
+    that of the leak.
     """
     return _rows(_state(), aia_94_leak_paper.flats.load(), version)
 

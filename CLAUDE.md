@@ -24,7 +24,7 @@ The leak is measured four independent ways, and each gets its own section:
   the visible disk sets, so the leak is seen alone. One ingress per season
   gives its history since 2010.
 - **Independent checks.** The thick focal-plane filter (1000 Å more Zr)
-  stops all but a twentieth of it, about as its metal would stop visible
+  stops all but about a twentieth of it, as its metal would stop visible
   light, by the noise of the frames through each filter and by the leak the
   eclipses expect, on the run through it of 2026-12-03, whose frames lack
   the band that its routine checks carry;

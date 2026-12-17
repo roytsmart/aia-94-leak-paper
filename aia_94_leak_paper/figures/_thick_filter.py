@@ -236,6 +236,8 @@ The leak with the whole Sun up, on \thickFilterDate: the \thickFilterFrames\ fra
 focal-plane filter before a run through the thick one and the \thickFilterFrames\ after it, less the
 frames of the run beside them over the \thickFilterTransmission\ of the \EUV\ the thick filter passes,
 in level~0, averaged over $16 \times 16$ pixels.
+What the thick filter passes of the leak is subtracted with the \EUV, so the leak is drawn about
+\thickFilterPassed\ too small.
 Top left and middle: the leak, and the same stretched to its wing; the dotted circle is the limb
 and the dashed one the edge of the field of the telescope.
 The dark spots at the active regions are \EUV\ that changed between the frames.

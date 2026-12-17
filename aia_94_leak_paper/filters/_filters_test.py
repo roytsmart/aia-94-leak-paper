@@ -83,9 +83,39 @@ def test_attenuation_noise():
     assert np.all(result.leak_quadrants > 0.02)
     assert result.leak_spread < result.leak / 3
     assert result.euv is None
-    # and so it does in the half of the regions with the least EUV
-    faint = filters.attenuation("noise", faint=True)
-    assert faint.leak == pytest.approx(result.leak, abs=0.02)
+    # and so it does in either half of the regions, within the uncertainty,
+    # which does not reach zero
+    uncertainty = filters.uncertainty("noise")
+    for half in filters.halves:
+        leak = filters.attenuation("noise", half).leak
+        assert leak == pytest.approx(result.leak, abs=uncertainty)
+    assert 2 * uncertainty < result.leak
+
+
+def test_attenuation_half_unknown():
+    with pytest.raises(ValueError, match="half"):
+        filters.attenuation("noise", "darkest")
+
+
+@pytest.mark.parametrize("measure", filters.measures)
+def test_uncertainty(measure):
+    result = filters.attenuation(measure)
+    uncertainty = filters.uncertainty(measure)
+    # more than the spread among the quadrants, for what they share
+    assert result.leak_spread < uncertainty < 0.05
+
+
+def test_uncertainty_eclipses():
+    # the scatter of the eclipses moves the leak they expect through the thin
+    # filter, and so what the thick one passes, by what the uncertainty adds
+    eclipses = aia_94_leak_paper.eclipses
+    scatter = eclipses.growth(eclipses.history()).scatter
+    result = filters.attenuation("eclipses")
+    # the signals fix the product of the leak and its multiple in the fit, so
+    # the more leak, the smaller the multiple
+    moved = result.euv + (result.leak - result.euv) / (1 + scatter)
+    added = np.sqrt(filters.uncertainty("eclipses") ** 2 - result.leak_spread**2)
+    assert moved - result.leak == pytest.approx(added, rel=0.1)
 
 
 def test_attenuation_eclipses():
@@ -97,11 +127,13 @@ def test_attenuation_eclipses():
     # the leak far more, as much as the noise says
     assert result.leak < result.euv / 4
     noise = filters.attenuation("noise")
-    spread = np.hypot(result.leak_spread, noise.leak_spread)
-    assert abs(result.leak - noise.leak) < 2 * spread
+    uncertainty = np.hypot(*(filters.uncertainty(m) for m in filters.measures))
+    assert abs(result.leak - noise.leak) < uncertainty
 
 
-@pytest.mark.parametrize("function", [filters.attenuation, filters.passed])
+@pytest.mark.parametrize(
+    "function", [filters.attenuation, filters.uncertainty, filters.passed]
+)
 def test_measure_unknown(function):
     with pytest.raises(ValueError, match="measure"):
         function("flat")

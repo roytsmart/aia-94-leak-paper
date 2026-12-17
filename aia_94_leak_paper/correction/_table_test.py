@@ -110,13 +110,15 @@ def test_thick(table: astropy.table.QTable) -> None:
         level_1 = row["LEAK"] * (1 + (row["LEAK_P1"] * days).to_value(u.one))
         return level_1 * centers[wave_str, row["FLAT_REC"]]
 
-    fraction = max(aia_94_leak_paper.filters.attenuation("eclipses").leak, 0)
+    fraction = max(aia_94_leak_paper.filters.attenuation("noise").leak, 0)
     for time in table[table["WAVE_STR"] == "94_THICK"]["T_START"]:
         thick, thin = smooth(time, "94_THICK"), smooth(time, "94_THIN")
         assert np.isclose(thick, fraction * thin, rtol=1e-4)
     thick = table[table["WAVE_STR"] == "94_THICK"]
     assert np.all(thick["LEAK"] >= 0 * u.DN / u.s)
-    assert np.all(thick["LEAK_ERR"] > 0 * u.DN / u.s)
+    # its uncertainty is mostly that of what the thick filter passes
+    least = aia_94_leak_paper.filters.uncertainty("noise") / fraction
+    assert np.all(thick["LEAK_ERR"] >= 0.999 * least * thick["LEAK"])
 
 
 def test_write(table: astropy.table.QTable, tmp_path: pathlib.Path) -> None:

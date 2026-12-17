@@ -26,16 +26,20 @@ def checks() -> aastex.Section:
     slope through either filter, and starts from zero at the signal that carries no photon noise, the
     leak (Section~\ref{sec:PhotonNoise}): at disk center, \filterNoiselessThin\ per frame through
     the thin filter and \filterNoiselessThick\ through the spare (Figure~\ref{fig:filters}, middle).
-    So the spare passes $\filterLeak \pm \filterLeakSpread$ of the leak, the spread among the
-    quadrants of the detector, evenly across the disk (Figure~\ref{fig:filters}, right), and
-    \filterLeakFaint\ by the fainter half of the regions alone.
-    Beyond the limb, where there is next to no leak for it to pass, the same line gives
-    \filterBeyond\ per frame.
-    The eclipses agree.
+    So the spare passes $\filterLeak \pm \filterLeakError$ of the leak, much the same from disk
+    center to the limb (Figure~\ref{fig:filters}, right).
+    The uncertainty is the spread among the quadrants of the detector, \filterLeakSpread, in
+    quadrature with the zero of the signal, since the same line gives \filterBeyond\ per frame
+    beyond the limb, where there is next to no leak for the spare to pass, and with half the
+    difference between the fainter half of the regions, which gives \filterLeakFaint, and the
+    brighter, which gives \filterLeakBright.
+    The eclipses are consistent with this, though a weaker test.
     Measured as the part of the signal through the thin filter that the frames through the spare
     lack beyond the \EUV, against the leak of the last eclipse carried on to the day at its doubling
     time (Section~\ref{sec:EarthEclipses}), the spare passes
-    $\filterLeakEclipses \pm \filterLeakEclipsesSpread$ of it.
+    $\filterLeakEclipses \pm \filterLeakEclipsesError$ of it, where the uncertainty is the spread
+    among the quadrants in quadrature with the scatter of the eclipses about their doubling,
+    \growthScatter.
     It passes \filterEUV\ of the \EUV, measured from the structure of the corona in the same fit,
     where the calibration of the channel expects \filterTable.
     Light that crossed the metal of the filter would be attenuated by the extra zirconium by
@@ -50,9 +54,9 @@ def checks() -> aastex.Section:
     which the metal passes as much as the spare does, at wavelengths beyond \filterMetalReaches.
     So the leak is visible light that crosses the metal of the thin filter, and the extra
     zirconium of the spare stops nearly all of it.
-    \roy{The spare passes more than the first two constants allow. Find whether the zirconium of
-    the filters is as clear as the film, which would make the leak mostly red light, or whether a
-    little of the leak goes around the metal.}
+    \roy{The spare passes more than the first two constants allow, by about twice its uncertainty.
+    If that holds up, find whether the zirconium of the filters is as clear as the film, which
+    would make the leak mostly red light, or whether a little of the leak goes around the metal.}
 \item \textbf{The leak with the whole Sun up.}
     The \thickFilterFrames\ frames through the thin filter before that run and the
     \thickFilterFrames\ after it, less the frames of the run beside them over what the spare passes
@@ -66,12 +70,13 @@ def checks() -> aastex.Section:
     \thickFilterEnds\ in whole rings about disk center.
     In a single quadrant of the wing they differ by up to \thickFilterEndsQuadrant, as a drift of
     \thickFilterDrift\ in its offset between the frames through the two filters would make them.
-    At disk center the leak is \thickFilterCenter, \thickFilterShare\ of the signal there, and
-    \thickFilterCenterRatio\ of the leak of the last eclipse carried on at its doubling time.
+    At disk center this leak is \thickFilterCenter, \thickFilterCenterRatio\ of that of the last
+    eclipse carried on at its doubling time.
     What the spare passes of the leak, by its noise, is taken away with the \EUV, which takes
-    \thickFilterPassed\ off the leak here and leaves its shape; put back, the leak at disk center
-    is \thickFilterCenterWhole\ of that of the eclipses, which scatter by \growthScatter\ about
-    their doubling.
+    about \thickFilterPassed\ off the leak here and leaves its shape.
+    Put back, the leak is \thickFilterShare\ of the signal at disk center, and
+    \thickFilterCenterWhole\ of that of the eclipses, which scatter by \growthScatter\ about their
+    doubling.
     A disk darkened toward the limb, with a coefficient of \thickFilterLimbDarkening, through a \PSF\
     of the kind fit to the eclipses (Section~\ref{sec:EarthEclipses}) follows it out to
     \thickFilterExtent, with \thickFilterWingShare\ of its light in a wing

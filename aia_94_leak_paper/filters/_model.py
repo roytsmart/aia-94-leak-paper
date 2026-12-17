@@ -22,6 +22,9 @@ quadrant of the detector, and how much of the leak the thick filter passes is
 the ratio of the two :math:`p`. The leak does carry a little noise, one
 electron for each of its photons, which makes both :math:`p` smaller by the
 same factor and drops out of the ratio. Nothing about the eclipses enters.
+The leak through the thick filter is a tenth of a DN per frame, so the ratio
+is only as good as the zero of the signal, and as the line is straight,
+:func:`uncertainty`.
 
 The second is the leak the eclipses expect through the thin filter that day,
 :math:`L`, :func:`aia_94_leak_paper.thick_filter.expected`. Across the
@@ -36,7 +39,8 @@ through the thin one,
 where :math:`c L` takes up whatever the thick filter does to the leak beyond
 what it does to the EUV. The structure of the corona fixes :math:`\tau`, the
 attenuation of the EUV, and the attenuation of the leak is
-:math:`\tau + c`. It is only as good as the size of :math:`L`.
+:math:`\tau + c`. It is only as good as the size of :math:`L`,
+:func:`uncertainty`.
 
 Light that crossed the metal of the filters would be attenuated by the
 extra zirconium of the thick one, :func:`metal`, which the optical
@@ -61,6 +65,7 @@ __all__ = [
     "attenuation",
     "beyond",
     "euv_table",
+    "halves",
     "line",
     "measures",
     "metal",
@@ -72,6 +77,7 @@ __all__ = [
     "region",
     "signal",
     "tables",
+    "uncertainty",
     "variance",
     "visible",
     "wavelength_euv",
@@ -95,6 +101,12 @@ measures: tuple[str, ...] = ("noise", "eclipses")
 The measures of how much of the leak the thick filter passes,
 :func:`attenuation`: the noise of the frames through each filter, and the
 leak the eclipses expect through the thin one.
+"""
+
+halves: tuple[str, ...] = ("faint", "bright")
+"""
+The halves of the regions the noise can be fit in alone, by their signal
+through the thick filter, most of which is EUV.
 """
 
 zirconium: dict[str, u.Quantity] = {"thin": 2000 * u.AA, "thick": 3000 * u.AA}
@@ -278,7 +290,7 @@ def _mu(r: np.ndarray) -> np.ndarray:
 
 
 @functools.cache
-def line(side: str, faint: bool = False) -> Line:
+def line(side: str, half: None | str = None) -> Line:
     """
     The line of the variance against the signal through one filter, fit to
     the regions of each quadrant within :data:`radius` of disk center, each
@@ -292,19 +304,22 @@ def line(side: str, faint: bool = False) -> Line:
     ----------
     side
         The filter, ``THIN`` or ``THICK``.
-    faint
-        Whether to fit only the half of the regions that are fainter through
-        the thick filter, whose EUV is a smaller part of the signal.
+    half
+        One of :data:`halves`, to fit only the half of the regions that are
+        fainter or brighter through the thick filter, or :obj:`None` to fit
+        them all.
     """
+    if half is not None and half not in halves:
+        raise ValueError(f"half must be one of {halves} or None, got {half!r}")
     r, quadrant = _grid()
     mu = _mu(r)
     s = signal(side).ndarray.to_value(u.DN)
     v, weight = _variance(side)
     use = r < radius
-    if faint:
+    if half is not None:
         thick = signal("THICK").ndarray.to_value(u.DN)
-        use &= thick < np.median(thick[use])
-    held = None if side == "THIN" else line("THIN", faint).limb_darkening
+        use &= (thick < np.median(thick[use])) == (half == "faint")
+    held = None if side == "THIN" else line("THIN", half).limb_darkening
     slopes, centers, darkenings = [], [], []
     for i in range(4):
         w = use & (quadrant == i)
@@ -379,7 +394,7 @@ def _fit(where: np.ndarray) -> tuple[float, float]:
 
 
 @functools.cache
-def attenuation(measure: str = "noise", faint: bool = False) -> Attenuation:
+def attenuation(measure: str = "noise", half: None | str = None) -> Attenuation:
     """
     How much the thick focal-plane filter passes of the leak, and of the EUV
     where the measure fits it, relative to the thin one.
@@ -391,12 +406,13 @@ def attenuation(measure: str = "noise", faint: bool = False) -> Attenuation:
         photon noise through the two filters, :func:`line`, the mean of the
         quadrants; or ``"eclipses"``, from the signals through the two filters
         and the leak the eclipses expect through the thin one.
-    faint
-        Whether the noise is fit in only the fainter half of the regions.
+    half
+        One of :data:`halves`, to fit the noise in only that half of the
+        regions, or :obj:`None` to fit it in them all.
     """
     r, quadrant = _grid()
     if measure == "noise":
-        thin, thick = (line(side, faint) for side in ("THIN", "THICK"))
+        thin, thick = (line(side, half) for side in ("THIN", "THICK"))
         quadrants = (thick.center / thin.center).to_value(u.one)
         return Attenuation(leak=float(quadrants.mean()), leak_quadrants=quadrants)
     if measure == "eclipses":
@@ -404,6 +420,38 @@ def attenuation(measure: str = "noise", faint: bool = False) -> Attenuation:
         quadrants = [sum(_fit((r < radius) & (quadrant == i))) for i in range(4)]
         return Attenuation(leak=tau + c, leak_quadrants=np.array(quadrants), euv=tau)
     raise ValueError(f"measure must be one of {measures}, got {measure!r}")
+
+
+@functools.cache
+def uncertainty(measure: str = "noise") -> float:
+    """
+    The uncertainty of how much of the leak the thick filter passes,
+    :attr:`Attenuation.leak`: the spread among the quadrants of the detector
+    in quadrature with what all of the quadrants share.
+
+    For the noise that is the zero of the signal through the thick filter,
+    by what the same line gives beyond the limb, :func:`beyond`, where there
+    is next to no leak for it to pass, and how straight the line is, by half
+    the difference between the two halves of the regions, :data:`halves`.
+    For the eclipses it is the size of the leak they expect, by their
+    scatter about their doubling
+    (:attr:`aia_94_leak_paper.eclipses.Growth.scatter`).
+
+    Parameters
+    ----------
+    measure
+        One of :data:`measures`.
+    """
+    result = attenuation(measure)
+    if measure == "noise":
+        zero = beyond("THICK").mean() / line("THIN").center.mean()
+        faint, bright = (attenuation(measure, half).leak for half in halves)
+        shared = [zero.to_value(u.one), (bright - faint) / 2]
+    else:
+        eclipses = aia_94_leak_paper.eclipses
+        scatter = eclipses.growth(eclipses.history()).scatter
+        shared = [(result.leak - result.euv) * scatter]
+    return float(np.linalg.norm([result.leak_spread, *shared]))
 
 
 def passed(measure: str = "noise") -> na.ScalarArray:
