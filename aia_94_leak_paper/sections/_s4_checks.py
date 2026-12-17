@@ -15,21 +15,33 @@ def checks() -> aastex.Section:
     The channel has two focal-plane filters: the thin one it observes through, and a spare with
     \filterZirconium\ more zirconium, in case the thin one develops
     pinholes~\citep{Lemen2012,Boerner2012}.
-    On \filterDate, the day after a reset of the instrument, the channel observed through the
-    spare all day.
-    All but the last of its frames through the spare carry an artifact across the middle rows of
-    the detector, so that frame and the first \filterFrames\ frames through the thin filter, which
-    began \filterGap\ later, are compared within \filterRadius\ of disk center
-    (Figure~\ref{fig:filters}, left).
-    There the spare passes \filterEUV\ of the \EUV, evenly across the field, measured from the
-    structure of the corona with each measure of the leak below, where the calibration of the
-    channel expects \filterTable.
-    Of the leak, measured as the part of the signal through the thin filter that the frame through
-    the spare lacks beyond the \EUV, it passes $\filterLeakEclipses \pm \filterLeakEclipsesSpread$
-    of the leak in the eclipses that bracket the day (Section~\ref{sec:EarthEclipses}), the spread
-    among the quadrants of the detector, and $\filterLeak \pm \filterLeakSpread$ of the noiseless
-    signal of the frames through the thin filter, which here is \filterNoiseShare\ of the leak in
-    the eclipses (Figure~\ref{fig:filters}, right): by either measure, next to none of it.
+    The routine checks of the spare move 304\,\AA, which shares its filter wheel, to its own thick
+    filter too, and every frame of them carries an artifact across the middle rows of the detector,
+    about as large as the leak.
+    On \thickFilterDate\ the \AIA\ team ran the channel through the spare for an hour and a half
+    with 304\,\AA\ left on its thin filter, and no frame of the run carries the artifact.
+    The \thickFilterFrames\ frames through each filter at each end of the run are compared within
+    \filterRadius\ of disk center (Figure~\ref{fig:filters}, left).
+    The variance that the light of a region adds to the read noise grows with its \EUV\ at the same
+    slope through either filter, and starts from zero at the signal that carries no photon noise, the
+    leak (Section~\ref{sec:PhotonNoise}): at disk center, \filterNoiselessThin\ per frame through
+    the thin filter and \filterNoiselessThick\ through the spare (Figure~\ref{fig:filters}, middle).
+    So the spare passes $\filterLeak \pm \filterLeakError$ of the leak, much the same from disk
+    center to the limb (Figure~\ref{fig:filters}, right).
+    The uncertainty is the spread among the quadrants of the detector, \filterLeakSpread, in
+    quadrature with the zero of the signal, since the same line gives \filterBeyond\ per frame
+    beyond the limb, where there is next to no leak for the spare to pass, and with half the
+    difference between the fainter half of the regions, which gives \filterLeakFaint, and the
+    brighter, which gives \filterLeakBright.
+    The eclipses are consistent with this, though a weaker test.
+    Measured as the part of the signal through the thin filter that the frames through the spare
+    lack beyond the \EUV, against the leak of the last eclipse carried on to the day at its doubling
+    time (Section~\ref{sec:EarthEclipses}), the spare passes
+    $\filterLeakEclipses \pm \filterLeakEclipsesError$ of it, where the uncertainty is the spread
+    among the quadrants in quadrature with the scatter of the eclipses about their doubling,
+    \growthScatter.
+    It passes \filterEUV\ of the \EUV, measured from the structure of the corona in the same fit,
+    where the calibration of the channel expects \filterTable.
     Light that crossed the metal of the filter would be attenuated by the extra zirconium by
     $e^{-4\pi k\,\Delta d/\lambda}$, where $k$ is the extinction coefficient of zirconium at the
     wavelength $\lambda$ and $\Delta d$ is the extra thickness.
@@ -38,18 +50,18 @@ def checks() -> aastex.Section:
     From \filterVisibleShort\ to \filterVisibleLong, beyond which the silicon of the detector is
     transparent, it is at most \filterMetalQuerry\ with the optical constants of
     \citet{Querry1987}, \filterMetalLynch\ with those of \citet{Lynch1975}, and \filterMetalPalm\
-    with those of the film of \citet{Palm2018}, the least absorbing of them.
-    So the leak is visible light that crosses the metal of the thin filter, and that the extra
-    zirconium of the spare all but stops.
-    \roy{Redo this comparison if the \AIA\ team can take more frames through the spare outside an
-    anomaly of the instrument: it rests on a single frame, taken the day after a reset.}
+    with those of the film of \citet{Palm2018}, the least absorbing of them and the only ones by
+    which the metal passes as much as the spare does, at wavelengths beyond \filterMetalReaches.
+    So the leak is visible light that crosses the metal of the thin filter, and the extra
+    zirconium of the spare stops nearly all of it.
+    \roy{The spare passes more than the first two constants allow, by about twice its uncertainty.
+    If that holds up, find whether the zirconium of the filters is as clear as the film, which
+    would make the leak mostly red light, or whether a little of the leak goes around the metal.}
 \item \textbf{The leak with the whole Sun up.}
-    On \thickFilterDate\ the \AIA\ team ran the channel through the spare for an hour and a half,
-    with 304\,\AA, which shares its filter wheel, left on its thin filter, so that no frame of
-    the run carries the artifact.
-    The \thickFilterFrames\ frames through the thin filter before the run and the \thickFilterFrames\
-    after it, less the frames of the run beside them over what the spare passes of the \EUV, are
-    the leak with the whole Sun up and nothing setting (Figure~\ref{fig:thickFilter}).
+    The \thickFilterFrames\ frames through the thin filter before that run and the
+    \thickFilterFrames\ after it, less the frames of the run beside them over what the spare passes
+    of the \EUV, are the leak with the whole Sun up and nothing setting
+    (Figure~\ref{fig:thickFilter}).
     The frames are compared in level~0, less the dark of the camera, the mean of \thickFilterClosed\
     frames it took with its shutter closed that week, each over the flat field of its filter, so
     that the \EUV\ cancels; the spare passes \thickFilterTransmission\ of it, by the fine structure
@@ -58,9 +70,13 @@ def checks() -> aastex.Section:
     \thickFilterEnds\ in whole rings about disk center.
     In a single quadrant of the wing they differ by up to \thickFilterEndsQuadrant, as a drift of
     \thickFilterDrift\ in its offset between the frames through the two filters would make them.
-    At disk center the leak is \thickFilterCenter, \thickFilterShare\ of the signal there, and
-    \thickFilterCenterRatio\ of the leak of the last eclipse carried on at its doubling time; the
-    rest is what the spare passes of the leak, or the eclipses reading high.
+    At disk center this leak is \thickFilterCenter, \thickFilterCenterRatio\ of that of the last
+    eclipse carried on at its doubling time.
+    What the spare passes of the leak, by its noise, is taken away with the \EUV, which takes
+    about \thickFilterPassed\ off the leak here and leaves its shape.
+    Put back, the leak is \thickFilterShare\ of the signal at disk center, and
+    \thickFilterCenterWhole\ of that of the eclipses, which scatter by \growthScatter\ about their
+    doubling.
     A disk darkened toward the limb, with a coefficient of \thickFilterLimbDarkening, through a \PSF\
     of the kind fit to the eclipses (Section~\ref{sec:EarthEclipses}) follows it out to
     \thickFilterExtent, with \thickFilterWingShare\ of its light in a wing
@@ -94,8 +110,8 @@ def checks() -> aastex.Section:
     field and without the flat field. The pattern cannot take the place of the flat field as it
     is, since no one map times the disk and its wing turns over at the limb: find what makes it,
     and check against the plateaus of the eclipses that it holds over the years.}
-    \roy{The size of the leak here rests on how much of it the spare passes; bound that with a
-    run through the spare during an eclipse.}
+    \roy{Check what the spare passes of the leak with a run through it during an eclipse, where the
+    leak is seen alone.}
 \item \textbf{The entrance filters.}
     The zirconium entrance filters of the channel pass enough visible light to image the
     photosphere, and \AIA\ monitors them with images taken without a focal-plane
