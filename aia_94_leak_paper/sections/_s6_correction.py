@@ -12,7 +12,9 @@ def correction() -> aastex.Section:
 \item \textbf{Model.}
     A limb-darkened disk seen through the \PSF\ of the leak, scaled by an amplitude interpolated
     between eclipses in the units of the detector, where the leak grows smoothly, and divided by
-    the flat field at disk center: flat fielded, the leak keeps the shape the eclipses measure.
+    the flat field at disk center.
+    \roy{Give the correction the shape of the leak in level~1 too: its pattern across the disk
+    (Section~\ref{sec:IndependentChecks}) over the flat field, which it leaves out.}
     Level 1 changes its flat field a few times a year, and at each change the leak in level 1
     steps by the ratio of the flat fields at disk center.
 \item \textbf{A table.}

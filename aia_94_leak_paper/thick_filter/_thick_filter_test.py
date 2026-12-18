@@ -1,3 +1,4 @@
+import dataclasses
 import itertools
 
 import astropy.units as u
@@ -108,15 +109,19 @@ def test_leak_ends(inner, outer):
 @pytest.mark.parametrize("quadrant", range(4))
 @pytest.mark.parametrize("inner, outer", [(0, 0.3), (0.3, 0.9), (1.05, 1.15)])
 def test_leak_ends_quadrant(inner, outer, quadrant):
-    # in a quadrant they differ by the drift of its offset between the frames
-    # through the two filters, some hundredths of a DN in a frame, as much on
-    # the disk as beyond it
+    # in a quadrant too, once the drift of its offset between the frames
+    # through the two filters is taken out
     start, end = (
         ring(thick_filter.leak(e).detector, inner, outer, quadrant=quadrant)
         for e in thick_filter.ends
     )
     exposure = thick_filter.load().exposures["START_THIN"].ndarray[0].to_value(u.s)
-    assert abs(start - end) * exposure < 0.04
+    assert abs(start - end) * exposure < 0.02
+
+
+def test_drift():
+    # a few hundredths of a DN, in a frame whose read noise is about one
+    assert 0.005 * u.DN < thick_filter.drift() < 0.05 * u.DN
 
 
 def test_leak_smooth_around_the_sun():
@@ -155,11 +160,11 @@ def test_disk():
         assert ring(result.image, inner, outer) == pytest.approx(
             ring(image.detector, inner, outer), rel=0.05
         )
-    # with a limb darkening of the photosphere and about the wing of the eclipses
+    # with a limb darkening of the photosphere, and about half of the light in
+    # a wing narrower than the disk
     assert 0.3 < result.limb_darkening < 0.8
-    psf = eclipses.psf()
-    assert result.psf.eta == pytest.approx(psf.eta, abs=0.1)
-    assert 0.5 * psf.sigma < result.psf.sigma < 1.5 * psf.sigma
+    assert 0.3 < result.psf.eta < 0.6
+    assert 0.5 < result.psf.sigma < 1
 
 
 def test_response():
@@ -184,6 +189,72 @@ def test_response():
         return 1.4826 * np.median(np.abs(a - np.median(a)))
 
     assert spread((ratio / values)[disk]) < 0.5 * spread(ratio[disk])
+
+
+def test_response_without_active_regions(monkeypatch):
+    # the bins where the EUV is bright do not enter the pattern: whatever the
+    # leak is there, what is around them fills them
+    module = thick_filter._model
+    expected = thick_filter.response().ndarray_aligned(("y", "x"))
+    image = thick_filter.leak()
+    active = image.euv >= thick_filter.bright
+    share = active.ndarray[(image.r < 0.9).ndarray_aligned(("y", "x"))].mean()
+    assert 0.01 < share < 0.1
+    spoiled = dataclasses.replace(
+        image, detector=np.where(active, 2 * image.detector, image.detector)
+    )
+    disk = thick_filter.disk()
+    monkeypatch.setattr(module, "leak", lambda: spoiled)
+    monkeypatch.setattr(module, "disk", lambda: disk)
+    result = module.response.__wrapped__().ndarray_aligned(("y", "x"))
+    assert np.allclose(result, expected, equal_nan=True)
+
+
+def test_shading():
+    # on the disk the pattern is the response, relative to disk center, and
+    # beyond the limb one
+    axes = ("y", "x")
+    run = thick_filter.load()
+    result = thick_filter.shading(run.position, run.center, run.radius)
+    values = result.ndarray_aligned(axes)
+    response = thick_filter.response()
+    r = thick_filter.leak().r.ndarray_aligned(axes)
+    assert np.all(values[r >= 1] == 1)
+    assert ring(result, 0, 0.1) == pytest.approx(1)
+    ratio = values / response.ndarray_aligned(axes)
+    assert np.allclose(ratio[r < 1], ratio[r < 1][0])
+    # west brighter than east
+    assert ring(result, 0.3, 0.9, "west") > 1.1 * ring(result, 0.3, 0.9, "east")
+
+
+@pytest.mark.parametrize("date", [eclipses.dates[0], eclipses.dates[-1]], ids=str)
+def test_shading_stays_on_the_detector(date):
+    # the disk is elsewhere on the detector, and of another size, in other
+    # images, and the pattern stays where it is
+    axes = ("y", "x")
+    run = thick_filter.load()
+    eclipse = eclipses.load(date, images=False)
+    here, there = (
+        thick_filter.shading(a.position, a.center, a.radius).ndarray_aligned(axes)
+        for a in (run, eclipse)
+    )
+    inside = [
+        np.hypot(
+            *(
+                c.broadcast_to(eclipse.flat.shape).ndarray_aligned(axes)
+                for c in (a.position.x, a.position.y)
+            )
+        )
+        < 1
+        for a in (run, eclipse)
+    ]
+    both = inside[0] & inside[1]
+    assert not np.array_equal(*inside)
+    assert np.array_equal(here[both], there[both])
+    # where its disk reaches beyond that of the run, it is carried on
+    assert np.all(np.isfinite(there))
+    beyond = inside[1] & ~inside[0]
+    assert np.all((0.7 < there[beyond]) & (there[beyond] < 1.4))
 
 
 @pytest.mark.parametrize("end", thick_filter.ends)
@@ -258,10 +329,17 @@ def test_expected():
         ring(result.image, 0, 0.1), rel=0.15
     )
     assert result.amplitude > eclipses.history()[-1].amplitude
-    # beyond the limb, where it is multiplied by the flat field, it is too
-    # bright for its disk center, and in the corners far too bright
-    excess = ring(result.image, *thick_filter.wing) / ring(
-        image.detector, *thick_filter.wing
-    )
-    assert excess > 1.1 * ring(result.image, 0, 0.1) / ring(image.detector, 0, 0.1)
+    # it has the shape of the leak on the disk and just beyond the limb; farther
+    # out its wing is too bright, and in the corners, where it knows nothing of
+    # the edge of the field, far too bright
+    center = ring(result.image, 0, 0.1) / ring(image.detector, 0, 0.1)
+
+    def excess(inner, outer, sector=None):
+        a, b = (ring(x, inner, outer, sector) for x in (result.image, image.detector))
+        return a / b / center
+
+    for sector in ("east", "west", "north", "south"):
+        assert excess(0.3, 0.9, sector) == pytest.approx(1, abs=0.05)
+    assert excess(*thick_filter.wing) == pytest.approx(1, abs=0.1)
+    assert excess(1.2, 1.4) > 1.1
     assert thick_filter.edge(result.image)[2] > 5 * thick_filter.edge(image.detector)[2]

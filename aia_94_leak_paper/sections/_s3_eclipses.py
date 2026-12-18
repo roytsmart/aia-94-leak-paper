@@ -25,19 +25,21 @@ def eclipses() -> aastex.Section:
     The frames are fit in level~0, what the camera read: level~1 times the flat field it was divided
     by, plus the dark of the pipeline it was less, so that what adds to the frames on the detector
     adds to them in the fit too.
-    The model multiplies the leak by the flat field relative to its value at disk center, as if
-    the leak were seen through it as the \EUV\ is.
-    \roy{It is not: with the whole Sun up (Section~\ref{sec:IndependentChecks}) the leak carries
-    little of the fine structure of the flat field and does not rise with it beyond the limb.
-    Give the leak its own pattern across the detector.}
+    The leak is not seen through the flat field as the \EUV\ is, but has a pattern of its own
+    across the detector, measured with the whole Sun up (Section~\ref{sec:IndependentChecks}).
+    The model multiplies the disk by that pattern relative to its value at disk center, the same
+    in every eclipse, and takes the leak as round beyond the limb, where the pattern changes and
+    is measured less well.
     The dark is the mean of the umbra just after the whole disk has set, rather than minutes
     later, since the offset of each quadrant drifts, with its brightest and faintest \umbraTrim\ of
     frames trimmed, so that a particle hit in one frame is not printed into every frame of its bin.
 \item \textbf{Residuals.}
-    On the plateau, the frames are brighter than the fit toward the right of the detector in every
-    eclipse since \yearOnset, whichever way the edge sweeps the disk, by \plateauGradient\ of the
-    leak at disk center per solar radius in the latest (Figure~\ref{fig:residuals}); the earliest
-    also show the offsets of the quadrants.
+    The pattern of the leak, measured on one day, holds in every eclipse since \yearOnset.
+    It brightens along the $x$ axis of the detector by \patternGradient\ of the leak at disk center
+    per solar radius, and the gradient the fits leave on the plateau, in the same units, is
+    \patternLeft\ on average, with a scatter of \patternLeftScatter\ among the eclipses
+    (Figure~\ref{fig:residuals}).
+    The earliest also show the offsets of the quadrants.
     Just after the \EUV\ is gone the frames are brighter than the fit, most near solar maximum, as if
     some \EUV\ of 94\,\AA\ were still setting; each bin samples it once a frame, at its own phase,
     which stripes the map across the sweep.
@@ -45,8 +47,9 @@ def eclipses() -> aastex.Section:
     the disk sets more softly than the error function of the model.
     Off the limb they rise briefly as the disk sets there, with the light of the photosphere
     refracted along the limb of the Earth, which the model leaves out.
-    \roy{Find where the gradient comes from: the flat field, which is made for the \EUV, or the
-    path of the leak through the instrument.}
+    \roy{A smaller gradient along the $y$ axis is left in most eclipses, brighter toward the south
+    of the detector than the pattern. Find whether the pattern of that one day lacks it, with the
+    rolls of \SDO, or whether it follows the way the edge sweeps the disk.}
 \item \textbf{Results.}
     The leak at disk center in \numEclipses\ eclipses from \yearFirst\ to \yearLast: from
     \leakFirst\ to \leakLast, with a doubling time of \doublingTime\ since \yearOnset\

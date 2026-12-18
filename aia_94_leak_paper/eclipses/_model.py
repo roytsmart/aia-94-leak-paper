@@ -9,27 +9,28 @@ frames in which the EUV is gone are fit with
 
 .. math::
 
-    I_{94} = \\frac{F}{F_c} \\, \\mathrm{PSF} * \\left( A \\left[1 - u (1 - \\mu)\\right]
+    I_{94} = R \\, \\mathrm{PSF} * \\left( A \\left[1 - u (1 - \\mu)\\right]
         \\tfrac{1}{2} \\mathrm{erfc}\\frac{s - s_\\mathrm{set}}{w} \\right)
         + a P_{94},
 
 a limb-darkened disk of amplitude :math:`A` setting behind the atmosphere
 at a time :math:`s_\\mathrm{set}` after the EUV edge, seen through the point
-spread function of the leak and the flat field :math:`F` relative to that at
-disk center :math:`F_c`, plus a fraction :math:`a` of the 94 Å image before
-the edge, whatever EUV is left. The point spread function is a sharp core and
-a broad Gaussian wing which carries a fraction :math:`\\eta` of the light; it
-is fit once to the eclipses in which the leak is brightest and then held
-fixed.
+spread function of the leak, times the pattern :math:`R` of the leak across
+the disk relative to disk center, plus a fraction :math:`a` of the 94 Å image
+before the edge, whatever EUV is left. The point spread function is a sharp
+core and a broad Gaussian wing which carries a fraction :math:`\\eta` of the
+light; it is fit once to the eclipses in which the leak is brightest and then
+held fixed.
 
 The frames are level 0, what the camera read (the archive puts level 1 back
 into it), less the dark: the mean of the frames of the umbra, in DN, before
 any frame is divided by its exposure time. So what adds to the frames on the
-detector adds to them in the fit too. The leak reaches the same detector as
-the EUV, and is seen through the flat field as the EUV is: the gains of the
-four readout amplifiers and the sensitivity of the detector across the disk.
-So in level 1 it keeps the shape of the disk. The amplitude :math:`A` is the
-leak at disk center in level 0 there, which is level 1 times :math:`F_c`.
+detector adds to them in the fit too. The leak is not seen through the flat
+field :math:`F` as the EUV is, but has a pattern of its own, measured with the
+whole Sun up (:func:`aia_94_leak_paper.thick_filter.shading`); beyond the limb
+it is taken as round. So in level 1 the shape of the disk is times
+:math:`R / F`. The amplitude :math:`A` is the leak at disk center in level 0,
+which is level 1 times the flat field there, :math:`F_c`.
 """
 
 import dataclasses
@@ -66,7 +67,7 @@ __all__ = [
     "trim",
 ]
 
-revision: int = 4
+revision: int = 5
 """
 The revision of the model, raised whenever a change to it changes the leak it
 measures. A table of the leak records the revision it was made with, and
@@ -110,10 +111,15 @@ _memory = joblib.Memory(
 
 _code = hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest()
 """
-A digest of this module, passed to every cached function, since `joblib`
-keys only on the source of the function it caches and not on the functions
-that one calls.
+A digest of this module, passed to every cached function (:func:`_key`),
+since `joblib` keys only on the source of the function it caches and not on
+the functions that one calls.
 """
+
+
+def _key() -> str:
+    """The digests of this module and of those the pattern of the leak comes from."""
+    return _code + aia_94_leak_paper.thick_filter._model._code
 
 
 @dataclasses.dataclass(frozen=True)
@@ -168,7 +174,9 @@ class _Ingress:
     r: np.ndarray
     """The distance of each bin from the center of the disk, in solar radii."""
     flat: np.ndarray
-    """The flat field of each bin relative to that at disk center, which the leak is seen through."""
+    """The flat field of each bin relative to that at disk center, which the EUV is seen through."""
+    shading: np.ndarray
+    """The pattern of the leak in each bin relative to that at disk center, one beyond the limb."""
     use: np.ndarray
     """The samples the model is fit to."""
     radius: float
@@ -182,6 +190,13 @@ class _Ingress:
 def _seconds(times: na.ScalarArray, start: astropy.time.Time) -> na.ScalarArray:
     """Times after a start, in seconds, as a named array of floats."""
     return na.ScalarArray((times.ndarray - start).to_value(u.s), axes=times.axes)
+
+
+def _shading(eclipse: "aia_94_leak_paper.eclipses.Eclipse") -> na.ScalarArray:
+    """The pattern of the leak across the disk, in the bins of an eclipse."""
+    return aia_94_leak_paper.thick_filter.shading(
+        eclipse.position, eclipse.center, eclipse.radius
+    )
 
 
 def _ingress(eclipse: "aia_94_leak_paper.eclipses.Eclipse") -> _Ingress:
@@ -270,6 +285,7 @@ def _ingress(eclipse: "aia_94_leak_paper.eclipses.Eclipse") -> _Ingress:
         before=before94.to(u.DN).ndarray_aligned(axes).value,
         r=r.ndarray_aligned(axes),
         flat=(eclipse.flat / eclipse.flat_center).ndarray_aligned(axes),
+        shading=_shading(eclipse).ndarray_aligned(axes),
         use=use.broadcast_to(s.shape).ndarray_aligned(axes3),
         radius=eclipse.radius,
         exposure=exposure,
@@ -283,7 +299,7 @@ def _model(q: np.ndarray, ingress: _Ingress, psf: PSF) -> np.ndarray:
     mu = np.sqrt(np.clip(1 - np.square(ingress.r), 0, 1))
     disk = np.where(ingress.r < 1, amplitude * (1 - u_limb * (1 - mu)), 0)
     images = disk * 0.5 * scipy.special.erfc((ingress.s - s_set) / w)
-    return ingress.flat * psf(images, ingress.radius) + a * ingress.before
+    return ingress.shading * psf(images, ingress.radius) + a * ingress.before
 
 
 _q0 = np.array([1.0, 0.55, 75.0, 5.0, 0.01])
@@ -320,15 +336,17 @@ def _psf(
 
 def psf() -> PSF:
     """The point spread function of the leak, fit jointly to the eclipses of :data:`dates_psf`."""
-    eta, sigma = _psf(dates_psf, aia_94_leak_paper.eclipses.version, _code)
+    eta, sigma = _psf(dates_psf, aia_94_leak_paper.eclipses.version, _key())
     return PSF(eta=eta, sigma=sigma)
 
 
 @dataclasses.dataclass(frozen=True)
 class Leak:
     """
-    The leak measured in one eclipse, in level 1 times the flat field at
-    disk center, which there are the units of the detector.
+    The leak measured in one eclipse, in the units of the detector, which are
+    level 1 times the flat field, without its pattern across the disk
+    (:func:`aia_94_leak_paper.thick_filter.shading`), which is one at disk
+    center.
     """
 
     date: datetime.date
@@ -438,7 +456,7 @@ It is also the first year with an eclipse in each season.
 def _setting(p: PSF) -> tuple[float, float]:
     """The median time and width of the setting in the eclipses since :data:`onset`."""
     fits = [
-        _fit(d, p.eta, p.sigma, None, aia_94_leak_paper.eclipses.version, _code)
+        _fit(d, p.eta, p.sigma, None, aia_94_leak_paper.eclipses.version, _key())
         for d in aia_94_leak_paper.eclipses.dates
         if d.year >= onset
     ]
@@ -463,7 +481,7 @@ def fit(date: datetime.date) -> Leak:
     p = psf()
     setting = None if date.year >= onset else _setting(p)
     result = _fit(
-        date, p.eta, p.sigma, setting, aia_94_leak_paper.eclipses.version, _code
+        date, p.eta, p.sigma, setting, aia_94_leak_paper.eclipses.version, _key()
     )
     return _leak(date, result)
 
@@ -516,9 +534,9 @@ def history() -> list[Leak]:
 def seen(date: datetime.date) -> na.ScalarArray:
     """
     The leak of one eclipse with the whole disk up, through the point spread
-    function, per second, on the bins of the archive, in the units of
-    :class:`Leak`; divided by
-    :attr:`aia_94_leak_paper.eclipses.Eclipse.flat_center`, it is in level 1.
+    function and with its pattern across the disk, per second, on the bins of
+    the archive, as the detector records it; divided by
+    :attr:`aia_94_leak_paper.eclipses.Eclipse.flat`, it is in level 1.
 
     Parameters
     ----------
@@ -533,7 +551,7 @@ def seen(date: datetime.date) -> na.ScalarArray:
     disk = np.where(r < 1, 1 - leak.limb_darkening * (1 - mu), 0)
     axes = ("y", "x")
     image = psf()(disk.ndarray_aligned(axes), eclipse.radius)
-    return na.ScalarArray(image, axes=axes) * leak.amplitude
+    return na.ScalarArray(image, axes=axes) * _shading(eclipse) * leak.amplitude
 
 
 @dataclasses.dataclass(frozen=True)

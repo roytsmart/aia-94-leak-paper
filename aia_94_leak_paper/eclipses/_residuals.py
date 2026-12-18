@@ -7,6 +7,7 @@ its module.
 
 import dataclasses
 import datetime
+import functools
 
 import astropy.units as u
 import named_arrays as na
@@ -14,11 +15,13 @@ import numpy as np
 
 import aia_94_leak_paper
 
-from ._model import _ingress, _model, fit, psf
+from ._model import _ingress, _model, _shading, fit, onset, psf
 
 __all__ = [
+    "PatternLeft",
     "Residuals",
     "before_setting",
+    "pattern_left",
     "residuals",
 ]
 
@@ -27,6 +30,25 @@ before_setting: u.Quantity = 10 * u.s
 
 _gradient = 0.9
 """How far from the center of the disk the plateau is fit with a plane, in solar radii."""
+
+
+def _plane(
+    values: na.ScalarArray, position: na.Cartesian2dVectorArray
+) -> tuple[float, float]:
+    """
+    The gradient along ``x`` and ``y``, per solar radius, of a plane fit to the
+    finite values of an image within :data:`_gradient` of the center of the disk.
+    """
+    axes = ("y", "x")
+    z = values.ndarray_aligned(axes)
+    shape = values.shape
+    x, y = (
+        c.broadcast_to(shape).ndarray_aligned(axes) for c in (position.x, position.y)
+    )
+    where = np.isfinite(z) & (np.hypot(x, y) < _gradient)
+    design = np.stack([np.ones(where.sum()), x[where], y[where]], axis=-1)
+    (_, gx, gy), *_ = np.linalg.lstsq(design, z[where], rcond=None)
+    return float(gx), float(gy)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -86,17 +108,9 @@ class Residuals:
         The gradient of a plane fit to :attr:`plateau` within
         :data:`_gradient` of the center of the disk, per solar radius.
         """
-        axes = ("y", "x")
         plateau = self.plateau
         unit = plateau.unit
-        values = plateau.to_value(unit).ndarray_aligned(axes)
-        x, y = (
-            c.broadcast_to(self.r.shape).ndarray_aligned(axes)
-            for c in (self.position.x, self.position.y)
-        )
-        where = np.isfinite(values) & (self.r < _gradient).ndarray_aligned(axes)
-        design = np.stack([np.ones(where.sum()), x[where], y[where]], axis=-1)
-        (_, gx, gy), *_ = np.linalg.lstsq(design, values[where], rcond=None)
+        gx, gy = _plane(plateau.to_value(unit), self.position)
         return na.Cartesian2dVectorArray(x=gx * unit, y=gy * unit)
 
 
@@ -134,3 +148,44 @@ def residuals(date: datetime.date) -> Residuals:
         position=eclipse.position,
         setting=leak.sunset,
     )
+
+
+@dataclasses.dataclass(frozen=True)
+class PatternLeft:
+    """
+    How much of the pattern of the leak across the disk, measured with the
+    whole Sun up (:func:`aia_94_leak_paper.thick_filter.shading`), the fits to
+    the eclipses leave on their plateaus: gradients along the ``x`` axis of the
+    detector, which the pattern mostly lies along, per solar radius, relative to
+    the leak at disk center.
+    """
+
+    pattern: float
+    """The gradient of the pattern itself."""
+
+    left: np.ndarray
+    """The gradient left in each eclipse since :data:`aia_94_leak_paper.eclipses.onset`."""
+
+    @property
+    def mean(self) -> float:
+        """The mean of :attr:`left`, zero if the pattern held in every eclipse."""
+        return float(np.mean(self.left))
+
+    @property
+    def scatter(self) -> float:
+        """The standard deviation of :attr:`left` among the eclipses."""
+        return float(np.std(self.left, ddof=1))
+
+
+@functools.cache
+def pattern_left() -> PatternLeft:
+    """What the fits to the eclipses leave of the pattern of the leak."""
+    eclipses = aia_94_leak_paper.eclipses
+    last = eclipses.load(eclipses.dates[-1], images=False)
+    pattern, _ = _plane(_shading(last), last.position)
+    left = [
+        float((residuals(date).gradient.x / fit(date).center).to_value(u.one))
+        for date in eclipses.dates
+        if date.year >= onset
+    ]
+    return PatternLeft(pattern=pattern, left=np.array(left))

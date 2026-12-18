@@ -46,9 +46,9 @@ def test_wing_keeps_the_light() -> None:
 def test_seen(table: astropy.table.QTable, date: datetime.date) -> None:
     """
     At each eclipse, the table names the flat field of its images and gives
-    the leak the eclipse model sees, in level 1, to within half a percent of
-    its value at disk center, though the model computes the wing on images
-    averaged down.
+    the leak the eclipse model sees, without its pattern across the disk and
+    in level 1 at disk center, to within half a percent of its value there,
+    though the model computes the wing on images averaged down.
     """
     eclipse = eclipses.load(date, images=False)
     time = eclipses.fit(date).time
@@ -58,7 +58,11 @@ def test_seen(table: astropy.table.QTable, date: datetime.date) -> None:
     axes = ("y", "x")
     position = eclipse.position
     r = np.sqrt(np.square(position.x) + np.square(position.y)).ndarray_aligned(axes)
-    expected = (eclipses.seen(date) / eclipse.flat_center).ndarray_aligned(axes)
+    shading = aia_94_leak_paper.thick_filter.shading(
+        position, eclipse.center, eclipse.radius
+    )
+    expected = eclipses.seen(date) / shading / eclipse.flat_center
+    expected = expected.ndarray_aligned(axes)
     result = correction.leak(table, time, r)
     center = np.median(expected[r < 0.1])
     assert np.max(np.abs(result - expected)) < 0.005 * center
@@ -185,8 +189,8 @@ def test_errors(table: astropy.table.QTable) -> None:
 
 
 @pytest.mark.xfail(
-    reason="the flat fields the right way up move the table from leak-table-v2; "
-    "leak-table-v3 will carry the change with the next model of the eclipses",
+    reason="leak-table-v2 was made with an earlier model of the eclipses; "
+    "leak-table-v3 will carry the changes since",
     raises=AssertionError,
     strict=True,
 )

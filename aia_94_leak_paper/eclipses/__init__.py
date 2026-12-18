@@ -31,7 +31,13 @@ from ._model import (
     seen,
     trim,
 )
-from ._residuals import Residuals, before_setting, residuals
+from ._residuals import (
+    PatternLeft,
+    Residuals,
+    before_setting,
+    pattern_left,
+    residuals,
+)
 from ._seasons import eclipsed, seasons, settled
 
 __all__ = [
@@ -39,6 +45,7 @@ __all__ = [
     "Eclipse",
     "Growth",
     "Leak",
+    "PatternLeft",
     "Residuals",
     "archive",
     "at_center",
@@ -60,6 +67,7 @@ __all__ = [
     "load",
     "measure",
     "onset",
+    "pattern_left",
     "psf",
     "read",
     "residuals",
