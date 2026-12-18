@@ -88,8 +88,8 @@ def checks() -> aastex.Section:
     \roy{The width trades off against what the spare passes of the \EUV, since the corona is bright
     just beyond the limb, and against how far out the disk is fit; give both an uncertainty.}
     Just beyond the limb the leak is \thickFilterWing\ of what it is at disk center, and farther out
-    it varies by \thickFilterAround\ around the Sun, not much more than the two ends differ in a
-    quadrant, where the corona varies by \thickFilterAroundEUV.
+    it varies by \thickFilterAround\ around the Sun, several times what the two ends differ by in
+    a quadrant, where the corona varies by \thickFilterAroundEUV.
     The leak is not seen through the flat field as the \EUV\ is.
     It carries $\thickFilterTexture \pm \thickFilterTextureError$ of the fine structure of the flat
     field, by the scatter among the quadrants.
