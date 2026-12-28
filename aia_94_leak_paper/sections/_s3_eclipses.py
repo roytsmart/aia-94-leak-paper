@@ -23,11 +23,14 @@ def eclipses() -> aastex.Section:
     The frames themselves time the setting of the visible disk in each eclipse: near disk center
     it is half set \sunsetEarliest\ to \sunsetLatest\ after the \EUV\ edge, \sunsetDelay\ in the
     median since \yearOnset.
-    The leak is read in a window from \windowLead\ to \windowLag\ before that, after the \EUV\ is
-    gone and before much of the disk has set, within \windowExtent\ of disk center.
+    The leak is read in a window from \windowLead\ to \windowLag\ before that, before much of
+    the disk has set, and no sooner than \windowOpens\ after the \EUV\ edge, when the \EUV\ is
+    gone, within \windowExtent\ of disk center.
     Two numbers are fit to the frames there: the leak, and a share of the 94\,\AA\ image before the
-    edge, whatever \EUV\ is left, no less than none, which is at most \euvLeftMost\ of the leak
+    edge less the leak in it, whatever \EUV\ is left, which is at most \euvLeftMost\ of the leak
     since \yearOnset.
+    In \euvLeftNegative\ of the eclipses the share is less than none, most in the first, where it
+    stands for something else in the frames.
     The shape of the leak is not fit.
     Its limb darkening, its \PSF, and its pattern across the disk are those measured with the
     whole Sun up (Section~\ref{sec:IndependentChecks}), the same in every eclipse.

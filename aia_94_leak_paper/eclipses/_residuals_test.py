@@ -17,9 +17,11 @@ def test_residuals(date):
     center = eclipses.fit(date).center
     residual = result.residual.ndarray[result.use.ndarray]
     assert abs(np.median(residual)) < 0.02 * center
-    # no more than a tenth or so of the leak is left across a radius, in any direction
+    # no more than a fifth of the leak is left across a radius, in any
+    # direction, on the plateau of the whole disk, most of which is not fit
+    # and which is short where the disk sets early
     gradient = result.gradient
-    assert np.hypot(gradient.x, gradient.y) < 0.15 * center
+    assert np.hypot(gradient.x, gradient.y) < 0.2 * center
 
 
 def test_pattern_left():

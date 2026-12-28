@@ -15,7 +15,7 @@ import numpy as np
 
 import aia_94_leak_paper
 
-from ._model import _ingress, _model, _shading, fit, onset, psf, window
+from ._model import _disk, _ingress, _model, _shading, fit, onset, psf, window
 
 __all__ = [
     "PatternLeft",
@@ -76,8 +76,7 @@ class Residuals:
 
     clear: na.ScalarArray
     """
-    The samples in which the EUV is gone, from when the window of the fit
-    starts (:data:`aia_94_leak_paper.eclipses.window`), without the bright
+    The samples from when the window of the fit opens, without the bright
     cores of active regions.
     """
 
@@ -86,6 +85,9 @@ class Residuals:
 
     setting: u.Quantity
     """How long after the EUV edge of a bin the visible disk is half set there."""
+
+    span: tuple[u.Quantity, u.Quantity]
+    """When the window the fit is made in opens and closes, after the EUV edge of a bin."""
 
     @property
     def r(self) -> na.ScalarArray:
@@ -146,7 +148,9 @@ def residuals(date: datetime.date) -> Residuals:
             leak.euv,
         ]
     )
-    model = _model(q, ingress, psf())
+    # the EUV left is a share of the image before the edge less the leak in it
+    whole = psf()(_disk(ingress, leak.limb_darkening), ingress.radius)
+    model = _model(q, ingress, psf()) - leak.euv * q[0] * ingress.shading * whole
     axes = ("time", "y", "x")
     return Residuals(
         date=date,
@@ -155,11 +159,12 @@ def residuals(date: datetime.date) -> Residuals:
         model=na.ScalarArray(model * u.DN / exposure, axes=axes),
         use=na.ScalarArray(ingress.use, axes=axes),
         clear=na.ScalarArray(
-            (ingress.s >= ingress.setting - window[0].to_value(u.s)) & ~ingress.core,
+            (ingress.s >= ingress.opens) & ~ingress.core,
             axes=axes,
         ),
         position=eclipse.position,
         setting=leak.sunset,
+        span=(ingress.opens * u.s, leak.sunset - window[1]),
     )
 
 

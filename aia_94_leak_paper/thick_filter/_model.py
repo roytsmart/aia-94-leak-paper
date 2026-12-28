@@ -112,8 +112,7 @@ smoothing: float = 4
 
 wing: tuple[float, float] = (1.05, 1.15)
 """
-The ring the wing of the leak is measured in, in solar radii: that of the
-glow of the eclipses (:attr:`aia_94_leak_paper.eclipses.Leak.glow`).
+The ring the wing of the leak is measured in, in solar radii.
 """
 
 step: tuple[float, float, float] = (1.0, 1.05, 1.1)

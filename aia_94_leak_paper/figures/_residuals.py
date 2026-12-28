@@ -175,11 +175,9 @@ def residuals() -> aastex.FigureStar:
             bottom.plot(t, e, color=color_model, linewidth=0.8, label=region)
         bottom.axhspan(-1, 1, color="0.92", linewidth=0, zorder=0)
         bottom.axhline(0, color="0.6", linewidth=0.5)
-        lead, lag = (t.to_value(u.s) for t in eclipses.window)
+        opens, closes = (t.to_value(u.s) for t in result.span)
         for ax in (middle, bottom):
-            ax.axvspan(
-                setting - lead, setting - lag, color="tab:blue", alpha=0.15, linewidth=0
-            )
+            ax.axvspan(opens, closes, color="tab:blue", alpha=0.15, linewidth=0)
             ax.axvline(setting, color="0.4", linewidth=0.5, linestyle="dotted")
             ax.set_xlim(seconds[0], seconds[-1])
             ax.set_xticks([50, 100, 150, 200])

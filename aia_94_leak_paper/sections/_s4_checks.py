@@ -131,6 +131,8 @@ def checks() -> aastex.Section:
     One a month since the first, in \entranceFirst, they brightened by a factor of \entranceGrowth\
     in the ring at \entranceRing, measured by the median of its bins, which stays in the linear
     range of the camera (Figure~\ref{fig:entrance}, bottom left).
+    The eclipses read the leak at disk center, and its shape with the whole Sun up carries it to
+    the ring.
     In every eclipse since \entranceSince, once the leak in that ring was \entranceDominant\ times
     its mean before \yearOnset, it has been \entranceRatio\ of the brightness of these images there,
     with a scatter of \entranceScatter, while it grew by a factor of \entranceGrowthSince\
