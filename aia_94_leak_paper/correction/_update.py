@@ -69,10 +69,11 @@ def update(
             f"and this is revision {revision}: make a new table"
         )
     psf = aia_94_leak_paper.eclipses.PSF(**state["psf"])
+    limb_darkening = state["eclipses"][-1]["limb"]
     growth = _table._growth(state)
     last = astropy.time.Time(state["eclipses"][-1]["time"], scale="utc")
     for eclipse in sorted(eclipses, key=lambda e: e.date):
-        leak = aia_94_leak_paper.eclipses.measure(eclipse, psf)
+        leak = aia_94_leak_paper.eclipses.measure(eclipse, psf, limb_darkening)
         if leak.time <= last:
             raise ValueError(
                 f"the eclipse of {eclipse.date} is not after the last of the "

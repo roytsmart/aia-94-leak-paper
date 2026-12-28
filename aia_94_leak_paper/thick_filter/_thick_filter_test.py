@@ -329,9 +329,9 @@ def test_expected():
         ring(result.image, 0, 0.1), rel=0.15
     )
     assert result.amplitude > eclipses.history()[-1].amplitude
-    # it has the shape of the leak on the disk and just beyond the limb; farther
-    # out its wing is too bright, and in the corners, where it knows nothing of
-    # the edge of the field, far too bright
+    # it has the shape of the leak on the disk and beyond the limb, since its
+    # shape is fit to this leak; in the corners, where it knows nothing of the
+    # edge of the field, it is far too bright
     center = ring(result.image, 0, 0.1) / ring(image.detector, 0, 0.1)
 
     def excess(inner, outer, sector=None):
@@ -341,5 +341,5 @@ def test_expected():
     for sector in ("east", "west", "north", "south"):
         assert excess(0.3, 0.9, sector) == pytest.approx(1, abs=0.05)
     assert excess(*thick_filter.wing) == pytest.approx(1, abs=0.1)
-    assert excess(1.2, 1.4) > 1.1
+    assert excess(1.2, 1.4) == pytest.approx(1, abs=0.1)
     assert thick_filter.edge(result.image)[2] > 5 * thick_filter.edge(image.detector)[2]

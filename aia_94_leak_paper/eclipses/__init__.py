@@ -20,7 +20,7 @@ from ._model import (
     PSF,
     Growth,
     Leak,
-    dates_psf,
+    extent,
     fit,
     growth,
     history,
@@ -30,6 +30,8 @@ from ._model import (
     revision,
     seen,
     trim,
+    width,
+    window,
 )
 from ._residuals import (
     PatternLeft,
@@ -55,10 +57,10 @@ __all__ = [
     "build",
     "channels",
     "dates",
-    "dates_psf",
     "directory_default",
     "disk",
     "eclipsed",
+    "extent",
     "fit",
     "growth",
     "history",
@@ -79,4 +81,6 @@ __all__ = [
     "trim",
     "url",
     "version",
+    "width",
+    "window",
 ]

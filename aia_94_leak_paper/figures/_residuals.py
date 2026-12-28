@@ -58,9 +58,10 @@ def _clipped_mean(values: np.ndarray) -> float:
 
 def residuals() -> aastex.FigureStar:
     """
-    The fit to the ingress of a few eclipses: the mean residual over the
-    plateau of each bin, and the frames, the fit, and the residual against
-    the time after the EUV edge of each bin.
+    The ingress of a few eclipses against the shape of the leak with the
+    whole Sun up, at the leak read in the window of each: the mean residual
+    over the plateau of each bin, and the frames, the model, and the
+    residual against the time after the EUV edge of each bin.
     """
     eclipses = aia_94_leak_paper.eclipses
     # a column for each eclipse, and a narrow one for the color bar and the
@@ -100,7 +101,7 @@ def residuals() -> aastex.FigureStar:
         )
         residual = data - model
         s = result.s.ndarray_aligned(axes).to_value(u.s)
-        use = result.use.ndarray_aligned(axes)
+        use = result.clear.ndarray_aligned(axes)
         r = np.broadcast_to(result.r.ndarray_aligned(("y", "x")), s.shape)
         setting = result.setting.to_value(u.s)
 
@@ -168,11 +169,17 @@ def residuals() -> aastex.FigureStar:
             middle.plot(
                 t, d, ".", color=color_data, markersize=1.5, label=f"frames, {region}"
             )
-            middle.plot(t, m, color=color_model, linewidth=0.8, label=f"fit, {region}")
+            middle.plot(
+                t, m, color=color_model, linewidth=0.8, label=f"model, {region}"
+            )
             bottom.plot(t, e, color=color_model, linewidth=0.8, label=region)
         bottom.axhspan(-1, 1, color="0.92", linewidth=0, zorder=0)
         bottom.axhline(0, color="0.6", linewidth=0.5)
+        lead, lag = (t.to_value(u.s) for t in eclipses.window)
         for ax in (middle, bottom):
+            ax.axvspan(
+                setting - lead, setting - lag, color="tab:blue", alpha=0.15, linewidth=0
+            )
             ax.axvline(setting, color="0.4", linewidth=0.5, linestyle="dotted")
             ax.set_xlim(seconds[0], seconds[-1])
             ax.set_xticks([50, 100, 150, 200])
@@ -202,12 +209,14 @@ def residuals() -> aastex.FigureStar:
     result.add_fig(fig, width=aastex.NoEscape(r"\textwidth"))
     result.add_caption(
         aastex.NoEscape(rf"""
-The fit to the ingress of four eclipses, in percent of the leak at disk center.
+The ingress of four eclipses against the shape of the leak with the whole Sun up, setting as an
+error function, at the leak read in the window of each (blue band), in percent of the leak at disk
+center.
 Top: the mean residual of each bin over its plateau, from when its \EUV\ is gone until
 {plateau:g}\,s before the visible disk sets there, averaged over squares of
-${smoothing} \times {smoothing}$ bins; gray where no frame is fit, dashed at the edges of the
+${smoothing} \times {smoothing}$ bins; gray where there is no frame, dashed at the edges of the
 quadrants of the detector, and the arrow the direction the \EUV\ edge sweeps the disk.
-Middle: the frames (points) and the fit (lines) against the time after the \EUV\ edge of each
+Middle: the frames (points) and the model (lines) against the time after the \EUV\ edge of each
 bin, the mean in each second of the bins on the disk (within {disk:g}\,$R_\odot$; black and red)
 and off the limb ({inner:g} to {outer:g}\,$R_\odot$; gray and orange).
 Bottom: their difference, on the disk (red) and off the limb (orange); the gray band is

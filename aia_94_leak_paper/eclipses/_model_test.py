@@ -25,6 +25,13 @@ def test_fit(date):
     assert result.date == date
     assert 0 * u.DN / u.s < result.glow < result.center < result.quiet
     assert 40 * u.s < result.sunset < 130 * u.s
+    assert result.euv >= 0
+
+
+def test_setting_follows_the_frames():
+    """The setting is timed in each eclipse, and differs among them by many seconds."""
+    sunsets = u.Quantity([leak.sunset for leak in eclipses.history()])
+    assert np.ptp(sunsets) > 10 * u.s
 
 
 def test_growth():
@@ -37,8 +44,10 @@ def test_measure():
     """An eclipse read from its file is measured as the archive's is fit."""
     date = eclipses.dates[-1]
     path = eclipses.archive() / f"aia94_eclipse_{date:%Y%m%d}.fits"
-    result = eclipses.measure(eclipses.read(path), eclipses.psf())
     expected = eclipses.fit(date)
+    result = eclipses.measure(
+        eclipses.read(path), eclipses.psf(), expected.limb_darkening
+    )
     assert (result.date, result.time) == (expected.date, expected.time)
     # the fit may be restored from a cache made on another machine, so the
     # last digits can differ; the tolerance is that of `test_published`
@@ -46,9 +55,3 @@ def test_measure():
         if field.name not in ("date", "time"):
             a, b = getattr(result, field.name), getattr(expected, field.name)
             assert u.allclose(a, b, rtol=1e-4), field.name
-
-
-def test_measure_before_onset():
-    """Before the onset the setting cannot be fit, so no eclipse is measured."""
-    with pytest.raises(ValueError, match="setting"):
-        eclipses.measure(eclipses.load(eclipses.dates[0]), eclipses.psf())

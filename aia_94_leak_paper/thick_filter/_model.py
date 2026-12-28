@@ -652,9 +652,9 @@ def expected() -> Disk:
     The leak the eclipses expect on the day of the run, on the detector: the
     disk of the last eclipse (:func:`aia_94_leak_paper.eclipses.history`),
     grown to the day at the doubling time of the leak
-    (:func:`aia_94_leak_paper.eclipses.growth`), through the point spread
-    function of the eclipses, times its pattern across the disk
-    (:func:`shading`), as the model of the eclipses has it.
+    (:func:`aia_94_leak_paper.eclipses.growth`), with the shape the eclipses
+    are read with: that of :func:`disk`, times its pattern across the disk
+    (:func:`shading`). So only its size is the eclipses' own.
     """
     eclipses = aia_94_leak_paper.eclipses
     run = _run()

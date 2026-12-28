@@ -22,7 +22,11 @@ The leak is measured four independent ways, and each gets its own section:
   noise; its map is a limb-darkened image of the photosphere.
 - **Earth eclipses.** During ingress the atmosphere absorbs the EUV well before
   the visible disk sets, so the leak is seen alone. One ingress per season
-  gives its history since 2010.
+  gives its history since 2010. The leak is read, not modeled: each
+  ingress times its own setting near disk center, and in a window well
+  before it two numbers are fit near disk center, the leak and the EUV
+  left. Its shape (limb darkening, point spread function, pattern) is that
+  of the whole Sun up, `thick_filter.disk` and `thick_filter.shading`.
 - **Independent checks.** The thick focal-plane filter (1000 Å more Zr)
   stops all but about a twentieth of it, as its metal would stop visible
   light, by the noise of the frames through each filter and by the leak the
@@ -32,8 +36,8 @@ The leak is measured four independent ways, and each gets its own section:
   less those through the thick one beside them at each end of that run
   (its wing, its edge at the edge of the field, and its own
   pattern across the detector: it is not seen through the flat field as the
-  EUV is, and its pattern turns over at the limb; the eclipse fits multiply
-  the disk by that pattern, `thick_filter.shading`, and take the leak as
+  EUV is, and its pattern turns over at the limb; the eclipses are read with
+  this shape, the disk of `thick_filter.disk` times `thick_filter.shading`,
   round beyond the limb);
   the images AIA takes without a focal-plane
   filter (`304_OPEN`, monitoring the visible light through the entrance
@@ -68,9 +72,8 @@ Roy T. Smart is the corresponding author, then Charles C. Kankelborg.
   ones with a `WAVE_STR` condition time out or are killed.
 - **The archives.** Each of `eclipses` (the ingresses in level 0, put back
   from level 1 with the flat field and `DARK` of each frame's `FLAT_REC`,
-  binned 16 x 16, with the 94 Å flat field; the leak is fit in level 0, with
-  the pattern across the disk that `thick_filter` measures and not the flat
-  field),
+  binned 16 x 16, with the 94 Å flat field; the leak is read in level 0, with
+  the shape that `thick_filter` measures and not the flat field),
   `noise` (the noon runs, reduced to statistics per region), `filters` (the
   noise of the same frames as `thick_filter`, through each focal-plane
   filter at each end of the run, reduced the same way as `noise`),

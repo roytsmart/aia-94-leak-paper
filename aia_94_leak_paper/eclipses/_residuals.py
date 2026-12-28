@@ -15,7 +15,7 @@ import numpy as np
 
 import aia_94_leak_paper
 
-from ._model import _ingress, _model, _shading, fit, onset, psf
+from ._model import _ingress, _model, _shading, fit, onset, psf, window
 
 __all__ = [
     "PatternLeft",
@@ -74,6 +74,13 @@ class Residuals:
     use: na.ScalarArray
     """The samples the fit is made to."""
 
+    clear: na.ScalarArray
+    """
+    The samples in which the EUV is gone, from when the window of the fit
+    starts (:data:`aia_94_leak_paper.eclipses.window`), without the bright
+    cores of active regions.
+    """
+
     position: na.Cartesian2dVectorArray
     """The center of each bin, in solar radii from the center of the disk."""
 
@@ -95,9 +102,11 @@ class Residuals:
         """
         The mean residual of each bin on the disk over its plateau, from when
         its EUV is gone until :data:`before_setting` before the visible disk
-        sets there, and NaN in the bins with no frame there.
+        sets there, and NaN in the bins with no frame there. Beyond the bins
+        the fit is made to, it is what the shape of the leak with the whole
+        Sun up leaves of the frames.
         """
-        where = self.use & (self.r < 1) & (self.s < self.setting - before_setting)
+        where = self.clear & (self.r < 1) & (self.s < self.setting - before_setting)
         count = np.sum(where, axis="time")
         total = np.sum(np.where(where, self.residual, 0), axis="time")
         return np.where(count > 0, total / np.maximum(count, 1), np.nan)
@@ -145,6 +154,10 @@ def residuals(date: datetime.date) -> Residuals:
         data=na.ScalarArray(ingress.data * u.DN / exposure, axes=axes),
         model=na.ScalarArray(model * u.DN / exposure, axes=axes),
         use=na.ScalarArray(ingress.use, axes=axes),
+        clear=na.ScalarArray(
+            (ingress.s >= ingress.setting - window[0].to_value(u.s)) & ~ingress.core,
+            axes=axes,
+        ),
         position=eclipse.position,
         setting=leak.sunset,
     )

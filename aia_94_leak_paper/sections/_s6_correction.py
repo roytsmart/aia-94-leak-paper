@@ -23,8 +23,9 @@ def correction() -> aastex.Section:
     A row ends at each eclipse and wherever level 1 changes its flat field, read from the flat
     field each image of level 1 names.
     Each row gives the leak at disk center in level 1 at its start, how fast it changes, its
-    uncertainty, the limb darkening, the \PSF, and the flat field, all from the fits of
-    Section~\ref{sec:EarthEclipses}.
+    uncertainty, the limb darkening, the \PSF, and the flat field: the leak from the eclipses
+    (Section~\ref{sec:EarthEclipses}) and its shape from the whole Sun up
+    (Section~\ref{sec:IndependentChecks}).
     Through the thick focal-plane filter, the leak is that through the thin one times what the
     spare passes (Section~\ref{sec:IndependentChecks}), and no less than zero.
     This package writes the table, which gives back the leak of every eclipse, and publishes each
