@@ -241,7 +241,6 @@ def _eclipse_state(
         "center": float(leak.center.to_value(u.DN / u.s)),
         "sunset": float(leak.sunset.to_value(u.s)),
         "width": float(leak.sunset_width.to_value(u.s)),
-        "euv": float(leak.euv),
         "rms": float(leak.rms.to_value(u.DN)),
     }
 

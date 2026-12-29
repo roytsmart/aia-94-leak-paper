@@ -24,9 +24,9 @@ The leak is measured four independent ways, and each gets its own section:
   the visible disk sets, so the leak is seen alone. One ingress per season
   gives its history since 2010. The leak is read, not modeled: each
   ingress times its own setting near disk center, and in a window well
-  before it two numbers are fit near disk center, the leak and the EUV
-  left. Its shape (limb darkening, point spread function, pattern) is that
-  of the whole Sun up, `thick_filter.disk` and `thick_filter.shading`.
+  before it one number is fit near disk center, the leak. Its shape (limb
+  darkening, point spread function, pattern) is that of the whole Sun up,
+  `thick_filter.disk` and `thick_filter.shading`.
 - **Independent checks.** The thick focal-plane filter (1000 Å more Zr)
   stops all but about a twentieth of it, as its metal would stop visible
   light, by the noise of the frames through each filter and by the leak the

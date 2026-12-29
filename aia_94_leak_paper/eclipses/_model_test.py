@@ -25,7 +25,6 @@ def test_fit(date):
     assert result.date == date
     assert 0 * u.DN / u.s < result.center < result.quiet
     assert 40 * u.s < result.sunset < 130 * u.s
-    assert abs(result.euv) < 0.05
     assert 0 < result.lost < 0.15
 
 

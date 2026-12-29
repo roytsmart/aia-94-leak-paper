@@ -15,7 +15,7 @@ import numpy as np
 
 import aia_94_leak_paper
 
-from ._model import _disk, _ingress, _model, _shading, fit, onset, psf, window
+from ._model import _ingress, _model, _shading, fit, onset, psf, window
 
 __all__ = [
     "PatternLeft",
@@ -145,12 +145,9 @@ def residuals(date: datetime.date) -> Residuals:
             leak.limb_darkening,
             leak.sunset.to_value(u.s),
             leak.sunset_width.to_value(u.s),
-            leak.euv,
         ]
     )
-    # the EUV left is a share of the image before the edge less the leak in it
-    whole = psf()(_disk(ingress, leak.limb_darkening), ingress.radius)
-    model = _model(q, ingress, psf()) - leak.euv * q[0] * ingress.shading * whole
+    model = _model(q, ingress, psf())
     axes = ("time", "y", "x")
     return Residuals(
         date=date,

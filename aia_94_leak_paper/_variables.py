@@ -70,9 +70,6 @@ def variables() -> list[aastex.Variable]:
     fraction = (last.center / last.quiet).to_value(u.percent)
     pattern = eclipses.pattern_left()
     since = [k for k in leaks if k.date.year >= eclipses.onset]
-    euv_left = [
-        (k.euv * (k.quiet - k.center) / k.center).to_value(u.one) for k in since
-    ]
     wing_lost = [k.lost for k in since]
     run = aia_94_leak_paper.noise.load(date_ingress)
     noise = aia_94_leak_paper.noise.fit(run)
@@ -237,11 +234,9 @@ def variables() -> list[aastex.Variable]:
             value=aastex.NoEscape(rf"\ensuremath{{{eclipses.extent:g}\,R_\odot}}"),
         ),
         aastex.Variable(name="settingWidth", value=_measured(eclipses.width)),
-        # the most EUV left in the window near disk center, as a share of the
-        # leak, and the least and the most of the leak missing there with the
-        # wing of the part of the disk already set, since the onset
-        aastex.Variable(name="euvLeftMost", value=_percent(max(euv_left))),
-        aastex.Variable(name="euvLeftNegative", value=sum(k.euv < 0 for k in leaks)),
+        # the least and the most of the leak missing in the window near disk
+        # center with the wing of the part of the disk already set, since the
+        # onset
         aastex.Variable(name="wingLostLeast", value=_percent(min(wing_lost))),
         aastex.Variable(name="wingLostMost", value=_percent(max(wing_lost))),
         # the eclipse whose ingress is shown, and when its visible disk set after the EUV edge

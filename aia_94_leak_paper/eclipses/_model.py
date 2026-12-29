@@ -8,19 +8,18 @@ light alone. Each bin is put on a clock started by its own EUV edge (when
 its center tells when the visible disk is half set there,
 :math:`s_\\mathrm{set}`, and in a window of that clock which opens once the
 EUV is gone (:data:`gone`) and ends well before the setting (:data:`window`),
-the 94 Å frames near the center of the disk are fit with two numbers,
+the 94 Å frames near the center of the disk are fit with one number,
 
 .. math::
 
     I_{94} = A \\, R \\, \\mathrm{PSF} * \\left( \\left[1 - u (1 - \\mu)\\right]
-        \\tfrac{1}{2} \\mathrm{erfc}\\frac{s - s_\\mathrm{set}}{w} \\right)
-        + a \\left( P_{94} - L \\right),
+        \\tfrac{1}{2} \\mathrm{erfc}\\frac{s - s_\\mathrm{set}}{w} \\right),
 
-the amplitude :math:`A` of the disk of the leak and a fraction :math:`a` of
-the 94 Å image before the edge less the leak in it, :math:`L`, the first
-term with the whole disk up: whatever EUV is left. The fraction is free to
-be less than none, as it is in a few eclipses, where it stands for something
-else in the frames that has the pattern of the corona. Everything about the shape of the leak
+the amplitude :math:`A` of the disk of the leak. No EUV is fit with it: a
+share of the image before the edge, fit beside the leak, does not fall as the
+window opens later and is less than none in a quarter of the eclipses, so it
+is not EUV left over, and the leak scatters more about its exponential with
+it than without. Everything about the shape of the leak
 is measured with the whole Sun up
 (:func:`aia_94_leak_paper.thick_filter.disk`,
 :func:`aia_94_leak_paper.thick_filter.shading`): its limb darkening
@@ -75,7 +74,7 @@ __all__ = [
     "window",
 ]
 
-revision: int = 6
+revision: int = 7
 """
 The revision of the model, raised whenever a change to it changes the leak it
 measures. A table of the leak records the revision it was made with, and
@@ -93,7 +92,10 @@ It starts no sooner than :data:`gone`.
 gone: u.Quantity = 48 * u.s
 """
 How long after the EUV edge of a bin near the center of the disk its EUV is
-gone, to a hundredth or so of the leak, and the soonest the window opens.
+gone, and the soonest the window opens. The edge is that of 171 Å, and 94 Å
+is absorbed lower: it is at half 12 to 27 s later, latest near the maximum
+of the solar cycle, when the visible disk sets later too and the window
+opens later with it.
 """
 
 width: u.Quantity = 6 * u.s
@@ -118,7 +120,7 @@ _plateau = (48, 60)
 """The seconds after the EUV edge the top of that curve is first taken from, before the setting is known."""
 
 _passes = 4
-"""How many times the fit is made again, with the samples left out and with the leak taken out of the image before the edge."""
+"""How many times the fit is made again, with the samples left out."""
 
 _clip = 4
 """How many robust standard deviations from the fit a sample may lie, against the particle hits the despiker missed."""
@@ -350,7 +352,7 @@ def _ingress(eclipse: "aia_94_leak_paper.eclipses.Eclipse") -> _Ingress:
         pre,
     )
 
-    # the bright cores of active regions are left out, where the EUV left matters most
+    # the bright cores of active regions are left out, where the EUV is gone last
     disk = r < 1
     core = disk & (
         before94
@@ -390,11 +392,11 @@ def _disk(ingress: _Ingress, limb_darkening: float) -> np.ndarray:
 
 
 def _model(q: np.ndarray, ingress: _Ingress, psf: PSF) -> np.ndarray:
-    """The model of every frame of an ingress, for parameters ``q = (A, u, s_set, w, a)``."""
-    amplitude, u_limb, s_set, w, a = q
+    """The model of every frame of an ingress, for parameters ``q = (A, u, s_set, w)``."""
+    amplitude, u_limb, s_set, w = q
     disk = amplitude * _disk(ingress, u_limb)
     images = disk * 0.5 * scipy.special.erfc((ingress.s - s_set) / w)
-    return ingress.shading * psf(images, ingress.radius) + a * ingress.before
+    return ingress.shading * psf(images, ingress.radius)
 
 
 def psf() -> PSF:
@@ -432,12 +434,6 @@ class Leak:
     sunset_width: u.Quantity
     """The width of the setting, :math:`w`, :data:`width`."""
 
-    euv: float
-    """
-    The fraction of the 94 Å image before the edge, less the leak in it, that
-    is left, :math:`a`.
-    """
-
     lost: float
     """
     The share of the leak near disk center missing in the window, the wing of
@@ -470,32 +466,24 @@ def _fit(
 
 def _measure(ingress: _Ingress, psf: PSF, limb_darkening: float) -> dict:
     """
-    Fit the leak at disk center and the EUV left to the samples of an
-    ingress in its window, by linear least squares, leaving out the samples
-    farther than :data:`_clip` robust standard deviations from the fit.
-
-    The image before the edge holds the leak too, so the leak fit is taken
-    out of it and the fit made again, a few times over, which settles.
+    Fit the leak at disk center to the samples of an ingress in its window,
+    by linear least squares, leaving out the samples farther than
+    :data:`_clip` robust standard deviations from the fit.
     """
     use = ingress.use
     w = width.to_value(u.s)
-    leak = _model(np.array([1, limb_darkening, ingress.setting, w, 0]), ingress, psf)
+    leak = _model(np.array([1, limb_darkening, ingress.setting, w]), ingress, psf)
     whole = psf(_disk(ingress, limb_darkening), ingress.radius)
-    up = ingress.shading * whole
-    data = ingress.data[use]
-    amplitude = 0.0
+    model, data = leak[use], ingress.data[use]
+    keep = np.ones(data.size, dtype=bool)
     for _ in range(_passes):
-        euv = np.broadcast_to(ingress.before - amplitude * up, ingress.data.shape)
-        design = np.stack([leak[use], euv[use]], axis=-1)
-        keep = np.ones(data.size, dtype=bool)
-        for _ in range(_passes):
-            (amplitude, a), *_ = np.linalg.lstsq(design[keep], data[keep], rcond=None)
-            residual = data - design @ np.array([amplitude, a])
-            spread = 1.4826 * np.median(np.abs(residual[keep]))
-            keep = np.abs(residual) < _clip * spread
+        amplitude = (model[keep] @ data[keep]) / (model[keep] @ model[keep])
+        residual = data - amplitude * model
+        spread = 1.4826 * np.median(np.abs(residual[keep]))
+        keep = np.abs(residual) < _clip * spread
     r = ingress.r
     seen = amplitude * whole
-    up = np.broadcast_to(up, leak.shape)
+    up = np.broadcast_to(ingress.shading * whole, leak.shape)
     per_second = 1 / ingress.exposure.to_value(u.s)
     return {
         "time": ingress.time.isot,
@@ -503,7 +491,6 @@ def _measure(ingress: _Ingress, psf: PSF, limb_darkening: float) -> dict:
         "limb_darkening": float(limb_darkening),
         "sunset": ingress.setting,
         "sunset_width": w,
-        "euv": float(a),
         "lost": float(1 - np.median(leak[use] / up[use])),
         "center": float(np.median(seen[r < 0.1])) * per_second,
         "quiet": float(np.median((ingress.before / ingress.flat)[r < 1 / 3]))
@@ -577,7 +564,6 @@ def _leak(date: datetime.date, result: dict) -> Leak:
         limb_darkening=result["limb_darkening"],
         sunset=result["sunset"] * u.s,
         sunset_width=result["sunset_width"] * u.s,
-        euv=result["euv"],
         lost=result["lost"],
         center=result["center"] * rate,
         quiet=result["quiet"] * rate,
