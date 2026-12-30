@@ -55,3 +55,28 @@ def test_measure():
         if field.name not in ("date", "time"):
             a, b = getattr(result, field.name), getattr(expected, field.name)
             assert u.allclose(a, b, rtol=1e-4), field.name
+
+
+def test_refuses_short_window(monkeypatch):
+    """An eclipse whose disk sets too soon after the EUV is gone is refused by name."""
+    from aia_94_leak_paper.eclipses import _model
+
+    date = min(eclipses.dates, key=lambda d: eclipses.fit(d).sunset)
+    monkeypatch.setattr(_model, "gone", eclipses.fit(date).sunset - 18 * u.s)
+    with pytest.raises(ValueError, match=f"{date}: the visible disk is half set"):
+        _model._ingress(eclipses.load(date))
+
+
+def test_leaves_out_blank_samples():
+    """A sample of the window that is not a number is left out of the fit."""
+    from aia_94_leak_paper.eclipses import _model
+
+    date = eclipses.dates[-1]
+    ingress = _model._ingress(eclipses.load(date))
+    data = ingress.data.copy()
+    data[tuple(np.argwhere(ingress.use)[0])] = np.nan
+    blank = dataclasses.replace(ingress, data=data)
+    psf, expected = eclipses.psf(), eclipses.fit(date)
+    result = _model._measure(blank, psf, expected.limb_darkening)
+    assert np.isclose(result["center"], expected.center.value, rtol=1e-3)
+    assert np.isfinite(result["rms"])

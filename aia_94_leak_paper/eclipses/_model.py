@@ -69,6 +69,7 @@ __all__ = [
     "psf",
     "revision",
     "seen",
+    "shortest",
     "trim",
     "width",
     "window",
@@ -86,7 +87,15 @@ window: tuple[u.Quantity, u.Quantity] = (32 * u.s, 16 * u.s)
 """
 How long before the visible disk is half set near the center of the disk the
 window the leak is read in starts and ends, before much of the disk has set.
-It starts no sooner than :data:`gone`.
+It starts no sooner than :data:`gone`, so it is shorter when the disk sets
+early, as it does near the minimum of the solar cycle, and an eclipse whose
+window is shorter than :data:`shortest` is refused.
+"""
+
+shortest: u.Quantity = 4 * u.s
+"""
+The shortest window the leak is read in. The shortest of the archive is that
+of 2019-08-18, 4.8 s.
 """
 
 gone: u.Quantity = 48 * u.s
@@ -244,6 +253,12 @@ def _span(setting: float) -> tuple[float, float]:
     return max(setting - lead, gone.to_value(u.s)), setting - lag
 
 
+def _short(setting: float) -> bool:
+    """Whether the window of a setting is shorter than :data:`shortest`."""
+    opens, closes = _span(setting)
+    return closes - opens < shortest.to_value(u.s)
+
+
 def _setting(s: np.ndarray, data: np.ndarray, near: np.ndarray) -> float:
     """
     How long after the EUV edge of a bin the visible disk is half set there,
@@ -264,7 +279,7 @@ def _setting(s: np.ndarray, data: np.ndarray, near: np.ndarray) -> float:
     starts = np.arange(first, last, step)
     curve = np.full(starts.size, np.nan)
     for i, start in enumerate(starts):
-        where = near & (s >= start) & (s < start + step)
+        where = near & (s >= start) & (s < start + step) & np.isfinite(data)
         if where.sum() > 30:
             curve[i] = np.median(data[where])
     plateau = _plateau
@@ -277,6 +292,10 @@ def _setting(s: np.ndarray, data: np.ndarray, near: np.ndarray) -> float:
             raise ValueError("the visible disk is not seen to set near disk center")
         fraction = (curve[k - 1] - top / 2) / (curve[k - 1] - curve[k])
         setting = float(starts[k - 1] + step / 2 + step * fraction)
+        if _short(setting):
+            # there is no window to take the top from again: the eclipse is
+            # refused for it in `_ingress`, which names the cause
+            break
         plateau = _span(setting)
     return setting
 
@@ -359,12 +378,22 @@ def _ingress(eclipse: "aia_94_leak_paper.eclipses.Eclipse") -> _Ingress:
         > 4 * np.median(before94.ndarray_aligned(axes)[(r < 0.9).ndarray_aligned(axes)])
     )
     shading = _shading(eclipse)
-    setting = _setting(
-        s.ndarray_aligned(axes3),
-        (data / shading).to(u.DN).ndarray_aligned(axes3).value,
-        ((r < _near) & ~core).ndarray_aligned(axes),
-    )
+    try:
+        setting = _setting(
+            s.ndarray_aligned(axes3),
+            (data / shading).to(u.DN).ndarray_aligned(axes3).value,
+            ((r < _near) & ~core).ndarray_aligned(axes),
+        )
+    except ValueError as error:
+        raise ValueError(f"{eclipse.date}: {error}") from error
     opens, closes = _span(setting)
+    if _short(setting):
+        raise ValueError(
+            f"{eclipse.date}: the visible disk is half set {setting:.1f} s after "
+            f"the EUV edge, so the window the leak is read in would be "
+            f"{max(closes - opens, 0):.1f} s long, from {opens:.1f} s, when the "
+            f"EUV is gone, to {closes:.1f} s; the shortest allowed is {shortest:.0f}"
+        )
     use = (s >= opens) & (s < closes) & (r < extent) & ~core
 
     return _Ingress(
@@ -468,9 +497,12 @@ def _measure(ingress: _Ingress, psf: PSF, limb_darkening: float) -> dict:
     """
     Fit the leak at disk center to the samples of an ingress in its window,
     by linear least squares, leaving out the samples farther than
-    :data:`_clip` robust standard deviations from the fit.
+    :data:`_clip` robust standard deviations from the fit, and those that
+    are not a number, as a bin of blank pixels is.
     """
-    use = ingress.use
+    use = ingress.use & np.isfinite(ingress.data)
+    if not use.any():
+        raise ValueError(f"{ingress.date}: no frame of the window is a number")
     w = width.to_value(u.s)
     leak = _model(np.array([1, limb_darkening, ingress.setting, w]), ingress, psf)
     whole = psf(_disk(ingress, limb_darkening), ingress.radius)
