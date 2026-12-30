@@ -123,6 +123,21 @@ def test_report_warns(
     assert f"{e['date']}: RMS" in text
 
 
+def test_report_warns_of_short_window_and_nan(
+    early: astropy.table.QTable,
+    later: astropy.table.QTable,
+    flats: astropy.table.QTable,
+) -> None:
+    """A short window, and a number that is not finite, are pointed out."""
+    odd = copy.deepcopy(later)
+    first, last = odd.meta["state"]["eclipses"][-2:]
+    first["sunset"] = eclipses.gone.to_value(u.s) + 21
+    last["center"] = float("nan")
+    text = correction.report(early, odd, flats, flats)
+    assert f"{first['date']}: window 5.0 s long" in text
+    assert f"{last['date']}: a number is not finite" in text
+
+
 def test_refuses_without_state(flats: astropy.table.QTable) -> None:
     """A table that does not keep what it was made from cannot be carried on."""
     with pytest.raises(ValueError, match="cannot be carried on"):

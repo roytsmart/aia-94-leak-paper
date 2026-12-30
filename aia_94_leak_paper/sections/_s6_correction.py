@@ -14,7 +14,8 @@ def correction() -> aastex.Section:
     between eclipses in the units of the detector, where the leak grows smoothly, and divided by
     the flat field at disk center.
     \roy{Give the correction the shape of the leak in level~1 too: its pattern across the disk
-    (Section~\ref{sec:IndependentChecks}) over the flat field, which it leaves out.}
+    (Section~\ref{sec:IndependentChecks}) over the flat field, which it leaves out, and nothing
+    beyond the edge of the field.}
     Level 1 changes its flat field a few times a year, and at each change the leak in level 1
     steps by the ratio of the flat fields at disk center.
 \item \textbf{A table.}
@@ -23,8 +24,9 @@ def correction() -> aastex.Section:
     A row ends at each eclipse and wherever level 1 changes its flat field, read from the flat
     field each image of level 1 names.
     Each row gives the leak at disk center in level 1 at its start, how fast it changes, its
-    uncertainty, the limb darkening, the \PSF, and the flat field, all from the fits of
-    Section~\ref{sec:EarthEclipses}.
+    uncertainty, the limb darkening, the \PSF, and the flat field: the leak from the eclipses
+    (Section~\ref{sec:EarthEclipses}) and its shape from the whole Sun up
+    (Section~\ref{sec:IndependentChecks}).
     Through the thick focal-plane filter, the leak is that through the thin one times what the
     spare passes (Section~\ref{sec:IndependentChecks}), and no less than zero.
     This package writes the table, which gives back the leak of every eclipse, and publishes each

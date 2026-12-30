@@ -15,7 +15,7 @@ import numpy as np
 
 import aia_94_leak_paper
 
-from ._model import _ingress, _model, _shading, fit, onset, psf
+from ._model import _ingress, _model, _shading, fit, onset, psf, window
 
 __all__ = [
     "PatternLeft",
@@ -74,11 +74,20 @@ class Residuals:
     use: na.ScalarArray
     """The samples the fit is made to."""
 
+    clear: na.ScalarArray
+    """
+    The samples from when the window of the fit opens, without the bright
+    cores of active regions.
+    """
+
     position: na.Cartesian2dVectorArray
     """The center of each bin, in solar radii from the center of the disk."""
 
     setting: u.Quantity
     """How long after the EUV edge of a bin the visible disk is half set there."""
+
+    span: tuple[u.Quantity, u.Quantity]
+    """When the window the fit is made in opens and closes, after the EUV edge of a bin."""
 
     @property
     def r(self) -> na.ScalarArray:
@@ -95,9 +104,11 @@ class Residuals:
         """
         The mean residual of each bin on the disk over its plateau, from when
         its EUV is gone until :data:`before_setting` before the visible disk
-        sets there, and NaN in the bins with no frame there.
+        sets there, and NaN in the bins with no frame there. Beyond the bins
+        the fit is made to, it is what the shape of the leak with the whole
+        Sun up leaves of the frames.
         """
-        where = self.use & (self.r < 1) & (self.s < self.setting - before_setting)
+        where = self.clear & (self.r < 1) & (self.s < self.setting - before_setting)
         count = np.sum(where, axis="time")
         total = np.sum(np.where(where, self.residual, 0), axis="time")
         return np.where(count > 0, total / np.maximum(count, 1), np.nan)
@@ -134,7 +145,6 @@ def residuals(date: datetime.date) -> Residuals:
             leak.limb_darkening,
             leak.sunset.to_value(u.s),
             leak.sunset_width.to_value(u.s),
-            leak.euv,
         ]
     )
     model = _model(q, ingress, psf())
@@ -145,8 +155,13 @@ def residuals(date: datetime.date) -> Residuals:
         data=na.ScalarArray(ingress.data * u.DN / exposure, axes=axes),
         model=na.ScalarArray(model * u.DN / exposure, axes=axes),
         use=na.ScalarArray(ingress.use, axes=axes),
+        clear=na.ScalarArray(
+            (ingress.s >= ingress.opens) & ~ingress.core,
+            axes=axes,
+        ),
         position=eclipse.position,
         setting=leak.sunset,
+        span=(ingress.opens * u.s, leak.sunset - window[1]),
     )
 
 

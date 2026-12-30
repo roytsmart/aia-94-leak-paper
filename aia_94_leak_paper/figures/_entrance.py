@@ -144,8 +144,8 @@ The images of the 94 and 304\,\AA\ telescope taken without a focal-plane filter,
 \entranceFirst, against the leak.
 Top: four of the images, from the first to the last, in bins of $16 \times 16$ pixels, each divided
 by its brightness, the median of its bins in the ring at \entranceRing\ (dashed).
-Bottom left: the leak in each eclipse (red), through the point spread function fit to the eclipses,
-and the brightness of the images (gray, right axis), scaled by the mean ratio of the two, both in
+Bottom left: the leak of each eclipse (red), read at disk center and carried to the ring by the
+shape of the leak with the whole Sun up, and the brightness of the images (gray, right axis), scaled by the mean ratio of the two, both in
 the ring and in the units of the detector.
 Bottom right: the ratio of the leak to the brightness of the images at the time of each eclipse,
 with its mean and scatter (gray) over the eclipses since the leak in the ring was

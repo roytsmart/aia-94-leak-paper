@@ -143,7 +143,7 @@ def thick_filter() -> aastex.FigureStar:
         color="tab:blue",
         linewidth=0.8,
         linestyle="dashed",
-        label="fit to the eclipses",
+        label="at the leak of the eclipses",
     )
     ax.set_yscale("log")
     ax.set_xlim(0, edges[-1])
@@ -245,8 +245,8 @@ Top right: the leak over the round disk fit to it, smoothed within each quadrant
 and on each side of the limb, without the places where the \EUV\ is brighter than
 \thickFilterBright.
 Bottom left: the median of the leak in rings about disk center, inside the field (points), the
-limb-darkened disk through a \PSF\ fit to it (red), and the fit to the eclipses carried to the day
-at its doubling time, with the pattern on the disk (dashed).
+limb-darkened disk through a \PSF\ fit to it (red), and the same disk at the leak of the last
+eclipse carried to the day at its doubling time, with the pattern on the disk (dashed).
 Bottom middle: the same in annuli about the center of the field, across its edge (dashed line)
 into the corners of the detector, with the \EUV\ (gray).
 Bottom right: the leak and the \EUV\ around the Sun at {lo:g} to {hi:g}\,$R_\odot$, against the

@@ -64,11 +64,14 @@ def variables() -> list[aastex.Variable]:
     date_ingress = aia_94_leak_paper.figures.date_ingress
     dates = eclipses.dates
     leaks = eclipses.history()
+    soonest = min(leaks, key=lambda k: k.sunset)
     growth = eclipses.growth(leaks)
     rate = u.DN / u.s
     first, last = leaks[0], leaks[-1]
     fraction = (last.center / last.quiet).to_value(u.percent)
     pattern = eclipses.pattern_left()
+    since = [k for k in leaks if k.date.year >= eclipses.onset]
+    wing_lost = [k.lost for k in since]
     run = aia_94_leak_paper.noise.load(date_ingress)
     noise = aia_94_leak_paper.noise.fit(run)
     disk = aia_94_leak_paper.noise.disk(run)
@@ -126,8 +129,8 @@ def variables() -> list[aastex.Variable]:
     # the share of the leak in the signal at disk center, with that put back
     whole_share = (whole_center / (whole_center + whole_euv)).to_value(u.one)
     whole_share = whole_share / (1 - whole_passed)
-    # the wing over disk center, as the eclipses expect it over as it is, just
-    # beyond the limb and farther out
+    # how far the wing over disk center of the disk through its point spread
+    # function is from that of the leak, just beyond the limb and farther out
     whole_excess, whole_excess_far = (
         (
             thick_filter.ring(whole_expected.image, *ring)
@@ -202,8 +205,9 @@ def variables() -> list[aastex.Variable]:
         # the year the leak began to grow exponentially, and how fast
         aastex.Variable(name="yearOnset", value=growth.since),
         aastex.Variable(name="doublingTime", value=_measured(growth.doubling)),
-        # how long after the EUV edge the visible disk is half set, the median over the
-        # eclipses since the onset (before it the setting is held at this median)
+        # how long after the EUV edge the visible disk is half set near disk
+        # center: the median over the eclipses since the onset, and the
+        # earliest and the latest of all
         aastex.Variable(
             name="sunsetDelay",
             value=_measured(
@@ -214,6 +218,45 @@ def variables() -> list[aastex.Variable]:
                 )
             ),
         ),
+        aastex.Variable(
+            name="sunsetEarliest", value=_measured(min(k.sunset for k in leaks))
+        ),
+        aastex.Variable(
+            name="sunsetLatest", value=_measured(max(k.sunset for k in leaks))
+        ),
+        # the window the leak is read in: how long before the setting it
+        # starts and ends, how far from disk center its bins lie, and the
+        # width the setting is given
+        aastex.Variable(name="windowLead", value=_measured(eclipses.window[0])),
+        aastex.Variable(name="windowLag", value=_measured(eclipses.window[1])),
+        aastex.Variable(name="windowOpens", value=_measured(eclipses.gone)),
+        # the shortest window among the eclipses, that of the earliest
+        # setting, and the shortest an eclipse is read with
+        aastex.Variable(
+            name="windowShortest",
+            value=_measured(
+                soonest.sunset
+                - eclipses.window[1]
+                - max(soonest.sunset - eclipses.window[0], eclipses.gone)
+            ),
+        ),
+        aastex.Variable(
+            name="windowShortestDate",
+            value=aastex.NoEscape(
+                f"{soonest.date:%Y} {soonest.date:%B} {soonest.date.day}"
+            ),
+        ),
+        aastex.Variable(name="windowRefused", value=_measured(eclipses.shortest)),
+        aastex.Variable(
+            name="windowExtent",
+            value=aastex.NoEscape(rf"\ensuremath{{{eclipses.extent:g}\,R_\odot}}"),
+        ),
+        aastex.Variable(name="settingWidth", value=_measured(eclipses.width)),
+        # the least and the most of the leak missing in the window near disk
+        # center with the wing of the part of the disk already set, since the
+        # onset
+        aastex.Variable(name="wingLostLeast", value=_percent(min(wing_lost))),
+        aastex.Variable(name="wingLostMost", value=_percent(max(wing_lost))),
         # the eclipse whose ingress is shown, and when its visible disk set after the EUV edge
         aastex.Variable(
             name="ingressDate",
@@ -460,13 +503,6 @@ def variables() -> list[aastex.Variable]:
                 rf"\ensuremath{{{_figures(whole_disk.psf.sigma, digits=1)}\,R_\odot}}"
             ),
         ),
-        aastex.Variable(name="eclipsesWingShare", value=_percent(eclipses.psf().eta)),
-        aastex.Variable(
-            name="eclipsesWingWidth",
-            value=aastex.NoEscape(
-                rf"\ensuremath{{{_figures(eclipses.psf().sigma)}\,R_\odot}}"
-            ),
-        ),
         # its wing beyond the limb as a share of disk center, how much it and
         # the EUV vary around the Sun, and how much brighter the fit to the
         # eclipses is there, relative to disk center
@@ -476,9 +512,11 @@ def variables() -> list[aastex.Variable]:
         ),
         aastex.Variable(name="thickFilterAround", value=_percent(around["leak"])),
         aastex.Variable(name="thickFilterAroundEUV", value=_percent(around["euv"])),
-        aastex.Variable(name="thickFilterWingExcess", value=_percent(whole_excess)),
         aastex.Variable(
-            name="thickFilterWingExcessFar", value=_percent(whole_excess_far)
+            name="thickFilterWingExcess", value=_percent(abs(whole_excess))
+        ),
+        aastex.Variable(
+            name="thickFilterWingExcessFar", value=_percent(abs(whole_excess_far))
         ),
         aastex.Variable(
             name="thickFilterBright",

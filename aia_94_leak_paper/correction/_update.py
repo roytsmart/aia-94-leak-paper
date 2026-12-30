@@ -69,10 +69,11 @@ def update(
             f"and this is revision {revision}: make a new table"
         )
     psf = aia_94_leak_paper.eclipses.PSF(**state["psf"])
+    limb_darkening = state["eclipses"][-1]["limb"]
     growth = _table._growth(state)
     last = astropy.time.Time(state["eclipses"][-1]["time"], scale="utc")
     for eclipse in sorted(eclipses, key=lambda e: e.date):
-        leak = aia_94_leak_paper.eclipses.measure(eclipse, psf)
+        leak = aia_94_leak_paper.eclipses.measure(eclipse, psf, limb_darkening)
         if leak.time <= last:
             raise ValueError(
                 f"the eclipse of {eclipse.date} is not after the last of the "
@@ -133,7 +134,9 @@ def report(
     For each new eclipse: the leak at disk center against what the earlier
     table extrapolated to it and against the exponential, the residual of
     the fit, and the time of the setting, each against the earlier eclipses,
-    with a warning where one is out of the ordinary. Then the flat fields
+    and how long the window the leak was read in is, with a warning where
+    one is out of the ordinary, where the window is shorter than half its
+    full length, or where a number is not finite. Then the flat fields
     level 1 has taken up since, and the rows that changed.
 
     Parameters
@@ -183,9 +186,10 @@ def report(
             "",
             (
                 "| Eclipse | Leak | Against version "
-                f"{v0} | Against the exponential | RMS (DN) | Setting (s) | Flat field |"
+                f"{v0} | Against the exponential | RMS (DN) | Setting (s) | "
+                "Window (s) | Flat field |"
             ),
-            "|---|---|---|---|---|---|---|",
+            "|---|---|---|---|---|---|---|---|",
         ]
         for e in new:
             time = astropy.time.Time(e["time"], scale="utc")
@@ -194,7 +198,17 @@ def report(
             exponential = (
                 e["center"] / growth(time.decimalyear).to_value(u.DN / u.s) - 1
             )
+            lead, lag = (t.to_value(u.s) for t in aia_94_leak_paper.eclipses.window)
+            soonest = aia_94_leak_paper.eclipses.gone.to_value(u.s)
+            length = e["sunset"] - lag - max(e["sunset"] - lead, soonest)
             flags = []
+            values = [e["leak"], e["center"], e["rms"], e["sunset"]]
+            if not np.all(np.isfinite(values)):
+                flags.append(f"{e['date']}: a number is not finite")
+            if length < (lead - lag) / 2:
+                flags.append(
+                    f"{e['date']}: window {length:.1f} s long, of {lead - lag:.0f} s"
+                )
             if abs(against) > 3 * scatter:
                 flags.append(f"{e['date']}: {against:+.1%} from version {v0}")
             if abs(exponential) > 3 * scatter:
@@ -211,7 +225,7 @@ def report(
             lines.append(
                 f"| {e['date']}{mark} | {e['leak']:.4f} | {against:+.1%} | "
                 f"{exponential:+.1%} | {e['rms']:.3f} (recent {rms:.3f}) | "
-                f"{e['sunset']:.1f} (earlier {middle:.1f}) | {e['flat']} |"
+                f"{e['sunset']:.1f} (earlier {middle:.1f}) | {length:.1f} | {e['flat']} |"
             )
         lines.append("")
 

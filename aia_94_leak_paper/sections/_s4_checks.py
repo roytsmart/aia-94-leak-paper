@@ -80,11 +80,10 @@ def checks() -> aastex.Section:
     \thickFilterCenterWhole\ of that of the eclipses, which scatter by \growthScatter\ about their
     doubling.
     A disk darkened toward the limb, with a coefficient of \thickFilterLimbDarkening, through a \PSF\
-    of the kind fit to the eclipses (Section~\ref{sec:EarthEclipses}) follows it out to
+    with a sharp core and a broad Gaussian wing follows it out to
     \thickFilterExtent, with \thickFilterWingShare\ of its light in a wing
-    \thickFilterWingWidth\ wide, where the eclipses give \eclipsesWingShare\ and \eclipsesWingWidth.
-    \roy{The wing of the eclipses is much wider, as if some light lay evenly over the detector
-    while the Sun is up; find what it is.}
+    \thickFilterWingWidth\ wide.
+    This is the shape the eclipses are read with (Section~\ref{sec:EarthEclipses}).
     \roy{The width trades off against what the spare passes of the \EUV, since the corona is bright
     just beyond the limb, and against how far out the disk is fit; give both an uncertainty.}
     Just beyond the limb the leak is \thickFilterWing\ of what it is at disk center, and farther out
@@ -105,9 +104,9 @@ def checks() -> aastex.Section:
     Just beyond it the leak is \thickFilterWestBeyond\ fainter toward the west and
     \thickFilterEastBeyond\ brighter toward the east, so the pattern is not how the detector
     answers light, which would carry on across the limb.
-    The fit to the eclipses has this pattern on the disk, and a leak as round as its wing beyond
-    the limb, where it is \thickFilterWingExcess\ too bright for its disk center just beyond the
-    limb and \thickFilterWingExcessFar\ farther out.
+    The disk through its \PSF\ has this pattern on the disk, and is as round as its wing beyond
+    the limb, where for its disk center it is within \thickFilterWingExcess\ of the leak just
+    beyond the limb and \thickFilterWingExcessFar\ farther out.
     \roy{The pattern turns over by less in the bins where the corona is faintest, so some of it is
     \EUV\ left over beside the active regions at the limb. Twice a year \SDO\ rolls through a full
     circle, and the corona turns on the detector while the leak does not: measure the pattern
@@ -115,9 +114,9 @@ def checks() -> aastex.Section:
     At the edge of the field of the telescope it falls by \thickFilterEdgeDrop, to
     \thickFilterEdgeOutside, and fades in the corners of the detector to \thickFilterCorner, which
     the drift of the offsets leaves hardly measured, and to no more than \thickFilterCornerMax\ in
-    any of them at either end of the run, where the wing of the fit to the eclipses has
+    any of them at either end of the run, where the wing of the disk through its \PSF\ has
     \thickFilterCornerExpected.
-    \roy{Give the fit to the eclipses the edge of the field, and find what makes the pattern.}
+    \roy{Give the correction the edge of the field, and find what makes the pattern.}
     \roy{Check what the spare passes of the leak with a run through it during an eclipse, where the
     leak is seen alone.}
 \item \textbf{The entrance filters.}
@@ -132,12 +131,15 @@ def checks() -> aastex.Section:
     One a month since the first, in \entranceFirst, they brightened by a factor of \entranceGrowth\
     in the ring at \entranceRing, measured by the median of its bins, which stays in the linear
     range of the camera (Figure~\ref{fig:entrance}, bottom left).
+    The eclipses read the leak at disk center, and its shape with the whole Sun up carries it to
+    the ring.
     In every eclipse since \entranceSince, once the leak in that ring was \entranceDominant\ times
     its mean before \yearOnset, it has been \entranceRatio\ of the brightness of these images there,
     with a scatter of \entranceScatter, while it grew by a factor of \entranceGrowthSince\
     (Figure~\ref{fig:entrance}, bottom right).
     Before, the ratio was higher, \entranceRatioFirst\ times as high in \entranceRatioFirstYear,
-    when the leak was mostly the faint glow seen before the onset.
+    when the leak lay above the exponential the later eclipses follow
+    (Section~\ref{sec:EarthEclipses}).
     So the leak grows because the entrance filters pass more and more visible light, of which the
     focal-plane filter passes a constant part.
     \roy{The images look more limb-darkened than the model of the leak; compare the radial

@@ -77,7 +77,9 @@ def leak(date: datetime.date) -> u.Quantity:
     """
     The leak of one eclipse in :data:`ring`, with the whole disk up, through
     the point spread function and with its pattern across the disk, per
-    second, as the detector records it, in the units of the images.
+    second, as the detector records it, in the units of the images. The
+    eclipse reads the leak near disk center; the shape that carries it to the
+    ring is that of the whole Sun up, the same in every eclipse.
 
     Parameters
     ----------
