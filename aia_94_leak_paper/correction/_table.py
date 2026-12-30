@@ -201,7 +201,7 @@ def _eclipse_state(
 
     Since :data:`aia_94_leak_paper.eclipses.onset` the relative uncertainty
     is the scatter of the eclipses about the exponential. Before it, the leak
-    is a faint diffuse glow which lies above the exponential, so the
+    read lies above the exponential, so the
     uncertainty also includes how far above it each eclipse lies.
 
     Parameters

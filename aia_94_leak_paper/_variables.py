@@ -64,6 +64,7 @@ def variables() -> list[aastex.Variable]:
     date_ingress = aia_94_leak_paper.figures.date_ingress
     dates = eclipses.dates
     leaks = eclipses.history()
+    soonest = min(leaks, key=lambda k: k.sunset)
     growth = eclipses.growth(leaks)
     rate = u.DN / u.s
     first, last = leaks[0], leaks[-1]
@@ -229,6 +230,23 @@ def variables() -> list[aastex.Variable]:
         aastex.Variable(name="windowLead", value=_measured(eclipses.window[0])),
         aastex.Variable(name="windowLag", value=_measured(eclipses.window[1])),
         aastex.Variable(name="windowOpens", value=_measured(eclipses.gone)),
+        # the shortest window among the eclipses, that of the earliest
+        # setting, and the shortest an eclipse is read with
+        aastex.Variable(
+            name="windowShortest",
+            value=_measured(
+                soonest.sunset
+                - eclipses.window[1]
+                - max(soonest.sunset - eclipses.window[0], eclipses.gone)
+            ),
+        ),
+        aastex.Variable(
+            name="windowShortestDate",
+            value=aastex.NoEscape(
+                f"{soonest.date:%Y} {soonest.date:%B} {soonest.date.day}"
+            ),
+        ),
+        aastex.Variable(name="windowRefused", value=_measured(eclipses.shortest)),
         aastex.Variable(
             name="windowExtent",
             value=aastex.NoEscape(rf"\ensuremath{{{eclipses.extent:g}\,R_\odot}}"),

@@ -138,7 +138,8 @@ def checks() -> aastex.Section:
     with a scatter of \entranceScatter, while it grew by a factor of \entranceGrowthSince\
     (Figure~\ref{fig:entrance}, bottom right).
     Before, the ratio was higher, \entranceRatioFirst\ times as high in \entranceRatioFirstYear,
-    when the leak was mostly the faint glow seen before the onset.
+    when the leak lay above the exponential the later eclipses follow
+    (Section~\ref{sec:EarthEclipses}).
     So the leak grows because the entrance filters pass more and more visible light, of which the
     focal-plane filter passes a constant part.
     \roy{The images look more limb-darkened than the model of the leak; compare the radial

@@ -26,6 +26,9 @@ def eclipses() -> aastex.Section:
     The leak is read in a window from \windowLead\ to \windowLag\ before that, before much of
     the disk has set, and no sooner than \windowOpens\ after the \EUV\ edge, when the \EUV\ is
     gone, within \windowExtent\ of disk center.
+    So the window is shorter where the disk sets sooner, as it does near the minimum of the solar
+    cycle: \windowShortest\ in the eclipse of \windowShortestDate, the shortest, and an eclipse
+    whose window would be shorter than \windowRefused\ is not read.
     One number is fit to the frames there, the leak.
     The shape of the leak is not fit.
     Its limb darkening, its \PSF, and its pattern across the disk are those measured with the
@@ -55,8 +58,10 @@ def eclipses() -> aastex.Section:
     there, with the light of the photosphere refracted along the limb of the Earth.
     None of this reaches the window.
     \roy{A smaller gradient along the $y$ axis is left in most eclipses, brighter toward the south
-    of the detector than the pattern. Find whether the pattern of that one day lacks it, with the
-    rolls of \SDO, or whether it follows the way the edge sweeps the disk.}
+    of the detector than the pattern. In a first look it is both things: before 2019 it turns with
+    the way the edge sweeps the disk, as a level that falls through the window would leave it, and
+    since 2021 it is fixed on the detector, toward the lower left, where the rolls of \SDO\ find
+    the same. Bring the rolls into the package, and give the pattern what that one day lacks.}
 \item \textbf{Results.}
     The leak at disk center in \numEclipses\ eclipses from \yearFirst\ to \yearLast: from
     \leakFirst\ to \leakLast, with a doubling time of \doublingTime\ since \yearOnset\
@@ -78,7 +83,15 @@ def eclipses() -> aastex.Section:
     Before \yearOnset\ the leak lies above the exponential the later eclipses follow, and it is
     faint enough that what the camera adds while the visible Sun is up may be part of it.
     \roy{Give the eclipses before \yearOnset\ an uncertainty from how the leak read changes as the
-    window moves.}
+    window moves. In a first look the frames carry a level that falls as the \EUV\ of the rest of
+    the disk sets, the same in every year, not in proportion to the \EUV, and seen in the corners
+    of the detector beyond the field too: about a quarter of the leak in 2011 and a hundredth
+    now. Measure it in the package, and take it out or give it as the uncertainty.}
+    The clock of each bin is that of 171\,\AA, and 94\,\AA\ is absorbed lower in the atmosphere,
+    so its \EUV\ goes later.
+    \roy{Measure how much later in each eclipse, most near solar maximum, and say what timing the
+    window from the 94\,\AA\ edge does to the leak: about a hundredth since \yearOnset\ in a
+    first look.}
     One ingress fell during a flare.
 \item \textbf{Figures.}
     Still to come: the light curve of one ingress near disk center, with the window marked.

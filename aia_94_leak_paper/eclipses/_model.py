@@ -535,8 +535,8 @@ onset: int = 2016
 """
 The year from which the leak is fit with an exponential.
 
-Before it the leak is a faint diffuse glow, which lies above the
-exponential the later eclipses follow. It is also the first year with an
+Before it the leak read lies above the exponential the later eclipses
+follow. It is also the first year with an
 eclipse in each season.
 """
 

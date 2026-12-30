@@ -14,7 +14,8 @@ def correction() -> aastex.Section:
     between eclipses in the units of the detector, where the leak grows smoothly, and divided by
     the flat field at disk center.
     \roy{Give the correction the shape of the leak in level~1 too: its pattern across the disk
-    (Section~\ref{sec:IndependentChecks}) over the flat field, which it leaves out.}
+    (Section~\ref{sec:IndependentChecks}) over the flat field, which it leaves out, and nothing
+    beyond the edge of the field.}
     Level 1 changes its flat field a few times a year, and at each change the leak in level 1
     steps by the ratio of the flat fields at disk center.
 \item \textbf{A table.}
